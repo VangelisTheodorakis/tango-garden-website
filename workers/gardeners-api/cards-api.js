@@ -128,6 +128,7 @@ export async function handleCards(request, env, url) {
     ...(before?.sent ? { sent: before.sent } : {}),
     updated: new Date().toISOString(),
   };
+  card.published = before?.published ?? before?.updated ?? card.updated; // first publication
   await saveCard(env, card);
   return json({ card });
 }
@@ -137,6 +138,7 @@ function saveCard(env, card) {
     metadata: {
       title: card.title,
       updated: card.updated,
+      published: card.published,
       senderName: card.senderName || undefined,
       recipientName: card.recipientName || undefined,
       product: card.product || undefined,

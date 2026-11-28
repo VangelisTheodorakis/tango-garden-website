@@ -152,6 +152,17 @@ describe('cards Worker', () => {
     expect(text).toContain(encodeURIComponent('tangogarden.de/card/for-my-jini'));
   });
 
+  it('keeps the first publication date when a card is republished', async () => {
+    const env = { CARDS: fakeKv() };
+    const first = (await (await put(env, jini)).json()).card;
+    await new Promise((r) => setTimeout(r, 5));
+    const again = (await (await put(env, { ...jini, message: 'Edited.' })).json()).card;
+    expect(again.published).toBe(first.published);
+    expect(again.updated > first.updated).toBe(true);
+    const { cards } = await (await call(env, '/gardeners-area/api/cards')).json();
+    expect(cards[0].published).toBe(first.published);
+  });
+
   it('shows the friendly page for unknown and malformed addresses', async () => {
     const env = { CARDS: fakeKv() };
     for (const path of ['/card/nobody', '/card/Bad_Slug', '/card/']) {

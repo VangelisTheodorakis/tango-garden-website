@@ -51,7 +51,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
       <div class="ce-table-wrap">
         <table class="ce-table">
           <thead>
-            <tr><th>Card</th><th>From → For</th><th>Gift</th><th>Updated</th><th>Emails</th><th><span class="ce-sr">Actions</span></th></tr>
+            <tr><th>Card</th><th>From → For</th><th>Gift</th><th>Published</th><th>Emails</th><th><span class="ce-sr">Actions</span></th></tr>
           </thead>
           <tbody id="ce-cards"></tbody>
         </table>
@@ -196,6 +196,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     slug: string;
     title?: string;
     updated?: string;
+    published?: string;
     senderName?: string;
     recipientName?: string;
     product?: string;
@@ -447,6 +448,9 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
   const fmt = (iso?: string) =>
     iso ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '';
 
+  const day = (iso?: string) =>
+    iso ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso)) : '';
+
   async function loadList() {
     const list = $('ce-cards');
     const note = (text: string) => `<tr><td class="ce-empty" colspan="6">${esc(text)}</td></tr>`;
@@ -468,7 +472,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
                 <td><strong>${esc(c.title ?? c.slug)}</strong><a href="/card/${esc(c.slug)}" target="_blank" rel="noopener">/card/${esc(c.slug)}</a></td>
                 <td>${c.senderName || c.recipientName ? `${esc(c.senderName || '?')} → ${esc(c.recipientName || '?')}` : '—'}</td>
                 <td>${esc(gift) || '—'}</td>
-                <td class="ce-nowrap">${esc(fmt(c.updated))}</td>
+                <td class="ce-nowrap">${esc(day(c.published ?? c.updated))}</td>
                 <td>${emails.length ? emails.map((e) => `<span class="ce-tag">${e}</span>`).join(' ') : '—'}</td>
                 <td class="ce-row-actions">
                   <a class="ce-btn ce-small" href="/card/${esc(c.slug)}" target="_blank" rel="noopener">Preview</a>
