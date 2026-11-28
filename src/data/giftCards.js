@@ -4,7 +4,7 @@
  *
  * Sold over WhatsApp and handed over in person (or posted), not through
  * Shopify, so there are no variant IDs here. Prices are the normal practica
- * and 4-Class Pass prices (a unit test keeps them in step with products.js).
+ * and 1- and 4-Class Pass prices (a unit test keeps them in step with products.js).
  *
  * Rules the pages promise: up to 3 years to come for the first time; the
  * first visit starts the clock; cancelled dates extend it. The recipient's
@@ -57,6 +57,43 @@ export const giftCards = [
       ],
       buyMessage: 'Hi! Ich hätte gern den 4er-Kurspass als Gutschein. Abholung oder per Post?',
       startMessage: 'Hi! Ich habe den 4er-Kurspass geschenkt bekommen und möchte anfangen. Wann starten die nächsten Kurse?',
+    },
+  },
+  {
+    slug: 'class-1',
+    kind: 'classes',
+    moreHref: '/pages/classes',
+    visits: 1,
+    weeks: 1,
+    price: 18,
+    reduced: 15,
+    en: {
+      title: 'Tango Classes',
+      subtitle: '1-Class Pass',
+      name: '1-class pass',
+      more: '🌿 About the classes',
+      tagline: 'Give someone a first taste of tango.',
+      includes: [
+        'One Thursday class',
+        'Choose Beginners (19:15–20:30) or Improvers (20:30–21:45)',
+        'No partner needed · Classes are in English',
+      ],
+      buyMessage: "Hi! I'd like the 1-class pass gift card. Pickup or by post?",
+      startMessage: "Hi! I got the 1-class pass as a gift and I'd like to come to a class. When is the next one?",
+    },
+    de: {
+      title: 'Tango-Kurse',
+      subtitle: 'Einzelstunde',
+      name: 'Einzelstunde',
+      more: '🌿 Mehr zu den Kursen',
+      tagline: 'Schenk einen ersten Vorgeschmack auf Tango.',
+      includes: [
+        'Eine Donnerstagsstunde',
+        'Wahlweise Anfänger:innen (19:15–20:30) oder Fortgeschrittene (20:30–21:45)',
+        'Ohne Partner:in · Unterricht auf Englisch',
+      ],
+      buyMessage: 'Hi! Ich hätte gern die Einzelstunde als Gutschein. Abholung oder per Post?',
+      startMessage: 'Hi! Ich habe eine Einzelstunde geschenkt bekommen und möchte zu einer Stunde kommen. Wann ist die nächste?',
     },
   },
   {

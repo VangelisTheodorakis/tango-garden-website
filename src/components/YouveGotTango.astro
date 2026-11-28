@@ -49,7 +49,9 @@ const texts = {
     included: "What's included",
     timeTitle: 'When your pass starts',
     time: (weeks: number, kind: string, visits: number) =>
-      `You have up to ${YEARS_TO_START} years to use your gift for the first time. Your first visit starts the pass: ${
+      visits === 1
+        ? `You have up to ${YEARS_TO_START} years to use your gift: come to any Thursday class that suits you.`
+        : `You have up to ${YEARS_TO_START} years to use your gift for the first time. Your first visit starts the pass: ${
         kind === 'classes'
           ? `your ${visits} classes then run on ${visits} Thursdays in a row`
           : `from then on you have ${weeks} weeks for your ${visits} practicas`
@@ -63,7 +65,8 @@ const texts = {
     courseNote: 'Thursdays, one class a week. New to tango? Start with the beginners.',
     practicaTime: (time: string) => time,
     allDates: '🗓️ All practica dates',
-    allCourse: '🌿 About the classes',
+    joinBeginners: "🌱 I'll join the beginners class",
+    joinImprovers: "🌿 I'll join the improvers class",
     bring: 'Bring your pass to your first visit.',
     start: '💬 Tell us you are coming',
     expectTitle: 'Good to know',
@@ -88,7 +91,9 @@ const texts = {
     included: 'Das ist drin',
     timeTitle: 'Wann dein Pass startet',
     time: (weeks: number, kind: string, visits: number) =>
-      `Du hast bis zu ${YEARS_TO_START} Jahre Zeit, dein Geschenk zum ersten Mal einzulösen. Dein erster Besuch startet den Pass: ${
+      visits === 1
+        ? `Du hast bis zu ${YEARS_TO_START} Jahre Zeit, dein Geschenk einzulösen: Komm an einem Donnerstag deiner Wahl in eine Stunde.`
+        : `Du hast bis zu ${YEARS_TO_START} Jahre Zeit, dein Geschenk zum ersten Mal einzulösen. Dein erster Besuch startet den Pass: ${
         kind === 'classes'
           ? `deine ${visits} Stunden finden dann an ${visits} Donnerstagen hintereinander statt`
           : `ab dann hast du ${weeks} Wochen Zeit für deine ${visits} Practicas`
@@ -102,7 +107,8 @@ const texts = {
     courseNote: 'Donnerstags, eine Stunde pro Woche. Neu im Tango? Starte bei den Anfänger:innen.',
     practicaTime: (time: string) => `${time} Uhr`,
     allDates: '🗓️ Alle Practica-Termine',
-    allCourse: '🌿 Mehr zu den Kursen',
+    joinBeginners: '🌱 Ich komme zu den Anfänger:innen',
+    joinImprovers: '🌿 Ich komme zu den Fortgeschrittenen',
     bring: 'Bring deinen Pass zum ersten Besuch mit.',
     start: '💬 Sag uns, dass du kommst',
     expectTitle: 'Gut zu wissen',
@@ -176,8 +182,9 @@ const text = texts[locale];
                     ))}
                   </ul>
                   <p>{text.courseNote}</p>
-                  <p class="gc-actions">
-                    <a class="gc-btn" href={l('/pages/classes')}>{text.allCourse}</a>
+                  <p class="gc-actions gc-row">
+                    <a class="gc-btn" href={l('/pages/beginner-course')}>{text.joinBeginners}</a>
+                    <a class="gc-btn" href={l('/pages/growth-sessions')}>{text.joinImprovers}</a>
                   </p>
                 </>
               ) : (

@@ -12,6 +12,10 @@ const practica = {
   regular: priceOf('the-garden-practica-1-practica-pass-general-admission'),
   reduced: priceOf('the-garden-practica-1-practica-pass-door-only-student-and-under-28-admission'),
 };
+const oneClass = {
+  regular: priceOf('the-sprouting-sessions-beginner-level-1-class-pass-general-admission'),
+  reduced: priceOf('the-sprouting-sessions-beginner-level-1-class-pass-student-and-under-28-admission'),
+};
 const classPass = {
   regular: priceOf('the-sprouting-sessions-beginners-level-4-classes-pass-general-admission'),
   reduced: priceOf('the-sprouting-sessions-beginner-level-4-classes-pass-student-and-under-28-admission'),
@@ -33,6 +37,12 @@ describe('gift cards', () => {
     const g = giftCards.find((x) => x.slug === 'class-pass');
     expect(g.price).toBe(classPass.regular);
     expect(g.reduced).toBe(classPass.reduced);
+  });
+
+  it('1-class gift costs the same as the 1-Class Pass', () => {
+    const g = giftCards.find((x) => x.slug === 'class-1');
+    expect(g.price).toBe(oneClass.regular);
+    expect(g.reduced).toBe(oneClass.reduced);
   });
 
   it.each(giftCards)('$slug has every word in both languages', (g) => {

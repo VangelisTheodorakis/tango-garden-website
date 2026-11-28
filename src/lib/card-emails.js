@@ -186,7 +186,9 @@ function giftSteps(invoice) {
   }
   if (gift) {
     steps.push(
-      gift.kind === 'classes'
+      gift.kind === 'classes' && gift.visits === 1
+        ? `The pass is for one class, on any Thursday that suits ${who === 'they' ? 'them' : who}.`
+        : gift.kind === 'classes'
         ? `The pass starts with ${who === 'they' ? 'their' : `${who}'s`} first class; the ${gift.visits} classes then run on ${gift.visits} Thursdays in a row.`
         : `The pass starts with the first practica; from then on there are ${gift.weeks} weeks for the ${gift.visits} practicas.`
     );
