@@ -76,8 +76,10 @@ const STYLE = `
         .next-steps li:last-child { margin-bottom: 0; }
         .next-steps li::before { content: "✓"; position: absolute; left: 0; font-weight: bold; }
         .next-steps a { color: #ffffff; font-weight: 600; }
-        .card-front { text-align: center; margin: 24px 0 8px; }
-        .card-front img { width: 400px; max-width: 100%; height: auto; border-radius: 12px; box-shadow: 0 8px 24px rgba(78, 93, 34, 0.18); }
+        .wide { border-radius: 0 !important; margin: 0 !important; }
+        .welcome-message.wide { padding: 24px 20px; }
+        .card-front { text-align: center; }
+        .card-front img { display: block; width: 100%; max-width: 600px; height: auto; }
         .qr { text-align: center; margin: 8px 0 8px; }
         .qr img { width: 180px; height: 180px; border-radius: 8px; }
         .qr p { font-size: 15px; color: #2D5016; font-weight: 600; margin: 10px 0 6px; }
@@ -92,7 +94,8 @@ const STYLE = `
             .event-info-label { padding-bottom: 0; }
         }`;
 
-function shell({ title, heading, body }) {
+/** `lead`: blocks as wide as the header, before the padded content. */
+function shell({ title, heading, body, lead = '' }) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -108,7 +111,7 @@ function shell({ title, heading, body }) {
             <img src="${SITE}/images/email-logo.png" alt="Tango Garden" class="logo" width="180">
             <h1>${esc(heading)}</h1>
         </div>
-        <div class="content">
+${lead}        <div class="content">
 ${body}
         </div>
         <div class="footer">
@@ -267,14 +270,18 @@ export function cardEmail(card, { qr = false, front = false, version = '' } = {}
   const html = shell({
     title: subject,
     heading: 'A little tango for you',
-    body: `            <div class="welcome-message">
-                <h2>${to ? `Dear ${esc(to)},` : 'Hello,'}</h2>
-                <p>${sender} has sent you a little card from Tango Garden, with a few words written just for you.</p>
-            </div>
+    // Greeting and card as wide as the header.
+    lead: `        <div class="welcome-message wide">
+            <h2>${to ? `Dear ${esc(to)},` : 'Hello,'}</h2>
+            <p>${sender} has sent you a little card from Tango Garden, with a few words written just for you.</p>
+        </div>
 ${
   front
-    ? `            <div class="card-front"><a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}/front.png${v}" alt="${esc(card.title)}: tap to open your card" width="400" height="259"></a></div>\n`
-    : `            <div class="cta"><a href="${esc(url)}" target="_blank" rel="noopener">Open your card</a></div>\n`
+    ? `        <div class="card-front wide"><a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}/front.png${v}" alt="${esc(card.title)}: tap to open your card" width="600" height="388"></a></div>\n`
+    : ''
+}`,
+    body: `${
+  front ? '' : `            <div class="cta"><a href="${esc(url)}" target="_blank" rel="noopener">Open your card</a></div>\n`
 }${
   qr
     ? `            <div class="qr"><p>Or scan it with your phone.</p><img src="${esc(url)}/qr.png${v}" alt="QR code for your card" width="180" height="180"></div>\n`
