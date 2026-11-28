@@ -64,6 +64,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
             <label class="ce-field"><span>Invoice email *</span><input name="invoiceEmail" type="email" required maxlength="120" autocomplete="off" spellcheck="false" /></label>
             <label class="ce-field"><span>Card email (optional)</span><input name="cardEmail" type="email" maxlength="120" autocomplete="off" spellcheck="false" /></label>
           </div>
+          <label class="ce-check"><input type="checkbox" id="ce-same-email" /> <span>Send the card to the invoice email too</span></label>
           <small>* Needed to publish. The names and emails are private: they never appear on the card page.</small>
           <p class="ce-invoice" id="ce-invoice" hidden></p>
         </fieldset>
@@ -209,11 +210,24 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
       (card as Record<string, unknown>)[k] = String(data.get(k) ?? '');
     }
     card.paid = true;
+    if (sameEmail.checked) card.cardEmail = card.invoiceEmail;
     return Object.assign(card, giftLink(card.product));
   }
 
+  // "Send the card to the invoice email too": the card email follows the invoice email.
+  const sameEmail = $<HTMLInputElement>('ce-same-email');
+  const cardEmailInput = form.elements.namedItem('cardEmail') as HTMLInputElement;
+  const invoiceEmailInput = form.elements.namedItem('invoiceEmail') as HTMLInputElement;
+  function syncSameEmail() {
+    cardEmailInput.readOnly = sameEmail.checked;
+    if (sameEmail.checked) cardEmailInput.value = invoiceEmailInput.value;
+  }
+  sameEmail.addEventListener('change', syncSameEmail);
+  invoiceEmailInput.addEventListener('input', syncSameEmail);
+
   function fillForm(card: Partial<Card>) {
     const c = { ...EMPTY_CARD, ...card };
+    sameEmail.checked = !!c.cardEmail && c.cardEmail === c.invoiceEmail;
     for (const [k, v] of Object.entries(c)) {
       const el = form.elements.namedItem(k);
       if (el instanceof RadioNodeList) el.value = String(v);
@@ -223,6 +237,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     }
     loaded = card as Loaded;
     delete form.dataset.dirty;
+    syncSameEmail();
     showOrderState();
   }
 
@@ -742,6 +757,10 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     border-radius: 8px;
     background: #fff;
     color: inherit;
+  }
+  .ce-field input:read-only {
+    background: #f3f0e6;
+    color: #6b6b6b;
   }
   .ce-check {
     display: flex;
