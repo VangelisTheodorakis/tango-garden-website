@@ -23,7 +23,11 @@ const jini = {
   footer: 'Wed 2 Dec · 19:30 · Tango Garden',
   font: 'mixed',
   detailsLabel: 'See your gift',
-  detailsUrl: '/pages/you-ve-got-tango',
+  detailsUrl: '/pages/you-ve-got-tango#class-pass',
+  senderName: 'Duc',
+  recipientName: 'Jini',
+  product: 'class-pass',
+  invoiceEmail: 'duc@example.com',
 };
 
 /** In-memory stand-in for the CARDS KV namespace. */
@@ -75,12 +79,17 @@ describe('validateCard', () => {
     expect(validateCard({ ...jini, message: '' })).toHaveProperty('error');
   });
 
-  it('only lets the details button lead to a page of this site', () => {
-    expect(validateCard({ ...jini, detailsUrl: 'https://evil.example/x' })).toHaveProperty('error');
-    expect(validateCard({ ...jini, detailsUrl: '//evil.example/x' })).toHaveProperty('error');
-    expect(validateCard({ ...jini, detailsUrl: 'https://tangogarden.de/pages/classes#a' }).card.detailsUrl).toBe(
-      '/pages/classes#a'
-    );
+  it('needs the order: buyer, recipient, gift and invoice email; the card email is optional', () => {
+    for (const key of ['senderName', 'recipientName', 'product', 'invoiceEmail']) {
+      expect(validateCard({ ...jini, [key]: '' }), key).toHaveProperty('error');
+    }
+    expect(validateCard({ ...jini, product: 'not-a-gift' })).toHaveProperty('error');
+    expect(validateCard({ ...jini, cardEmail: '' })).toHaveProperty('card');
+  });
+
+  it("points the button after opening at the gift's part of the You've Got Tango page", () => {
+    const { card } = validateCard({ ...jini, product: 'class-1', detailsUrl: 'https://evil.example/x' });
+    expect(card).toMatchObject({ detailsLabel: 'See your gift', detailsUrl: '/pages/you-ve-got-tango#class-1' });
   });
 
   it('falls back to the mixed font for anything unknown', () => {
@@ -200,7 +209,7 @@ describe('order fields', () => {
     expect(validateCard({ ...jini, invoiceEmail: 'not-an-email' })).toHaveProperty('error');
     const { card } = validateCard({ ...jini, product: 'practica-4', invoiceEmail: 'Duc@Example.com', senderName: 'Duc' });
     expect(card).toMatchObject({ product: 'practica-4', invoiceEmail: 'duc@example.com', paid: true });
-    expect(validateCard({ ...jini, product: 'free-lunch' }).card.product).toBe('');
+    expect(validateCard({ ...jini, product: 'free-lunch' })).toHaveProperty('error');
     const html = cardPage(card);
     expect(html).not.toContain('duc@example.com');
   });
@@ -317,8 +326,8 @@ describe('invoice and card emails', () => {
 
   it('explains what is missing instead of sending', async () => {
     const env = mailEnv(async () => new Response(JSON.stringify({ ok: true })));
-    await put(env, { ...order, product: '', cardEmail: '' });
-    expect((await send(env, 'for-my-jini', { invoice: true })).status).toBe(400);
+    expect((await put(env, { ...order, product: '' })).status).toBe(400);
+    await put(env, { ...order, cardEmail: '' });
     expect((await send(env, 'for-my-jini', { card: true })).status).toBe(400);
     expect((await send(env, 'nobody', { card: true })).status).toBe(404);
     expect((await send({ CARDS: fakeKv() }, 'for-my-jini', { card: true })).status).toBe(503);

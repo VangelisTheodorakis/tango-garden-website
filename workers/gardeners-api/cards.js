@@ -32,8 +32,6 @@ const LIMITS = {
   signoff: 60,
   signature: 60,
   footer: 80,
-  detailsLabel: 40,
-  detailsUrl: 300,
   // The order: who gives it, who gets it, where the emails go. Private:
   // never shown on the public card page.
   senderName: 60,
@@ -92,23 +90,25 @@ export function validateCard(input) {
   card.font = FONTS.includes(input.font) ? input.font : 'mixed';
   card.product = input.product && Object.hasOwn(PRODUCTS, input.product) ? input.product : '';
   card.paid = true; // the link goes out only once the gift is paid
+  // Every card is a sold gift: who bought it, for whom, which gift, where the invoice goes.
+  // The card email is optional (the card can be handed over in person).
+  if (!card.senderName) return { error: 'Add who bought the gift (From).' };
+  if (!card.recipientName) return { error: 'Add who the gift is for (For).' };
+  if (!card.product) return { error: 'Choose the gift.' };
+  if (!card.invoiceEmail) return { error: 'Add the invoice email.' };
   for (const key of ['invoiceEmail', 'cardEmail']) {
     card[key] = card[key].toLowerCase();
     if (card[key] && !EMAIL_RE.test(card[key])) return { error: `"${card[key]}" doesn't look like an email address.` };
   }
-  // The details button may only lead to a page of this site.
-  if (card.detailsUrl) {
-    let u;
-    try {
-      u = new URL(card.detailsUrl, SITE);
-    } catch {
-      return { error: 'The details link is not a valid address.' };
-    }
-    if (u.origin !== SITE) return { error: 'The details link must be a page on tangogarden.de, e.g. /pages/you-ve-got-tango.' };
-    card.detailsUrl = u.pathname + u.search + u.hash;
-  }
-  if (!card.detailsUrl) card.detailsLabel = '';
+  Object.assign(card, giftLink(card.product));
   return { card };
+}
+
+/** The button under the opened card: that gift's part of the You've Got Tango page. */
+export function giftLink(product) {
+  return product
+    ? { detailsLabel: 'See your gift', detailsUrl: `/pages/you-ve-got-tango#${product}` }
+    : { detailsLabel: '', detailsUrl: '' };
 }
 
 export function escapeHtml(s) {

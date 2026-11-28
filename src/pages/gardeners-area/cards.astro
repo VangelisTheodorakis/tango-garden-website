@@ -36,26 +36,35 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
 
     <p class="ce-status" id="ce-status" role="status"></p>
 
-    <div class="ce-grid">
+    <section class="ce-panel ce-list" id="ce-list" aria-labelledby="ce-list-h">
+      <div class="ce-panel-head">
+        <h2 id="ce-list-h">Published cards</h2>
+        <button type="button" class="ce-btn ce-primary" id="ce-new">+ New card</button>
+      </div>
+      <p class="ce-note">Deleting a card can't be undone; its link and QR code then show "This card has been opened".</p>
+      <ul id="ce-cards"></ul>
+    </section>
+
+    <div class="ce-grid" id="ce-editor" hidden>
       <form class="ce-form" id="ce-form" novalidate>
         <fieldset>
           <legend>Order</legend>
           <div class="ce-pair">
-            <label class="ce-field"><span>From (buyer)</span><input name="senderName" maxlength="60" placeholder="Duc" autocomplete="off" /></label>
-            <label class="ce-field"><span>For (recipient)</span><input name="recipientName" maxlength="60" placeholder="Jini" autocomplete="off" /></label>
+            <label class="ce-field"><span>From (buyer) *</span><input name="senderName" required maxlength="60" placeholder="Duc" autocomplete="off" /></label>
+            <label class="ce-field"><span>For (recipient) *</span><input name="recipientName" required maxlength="60" placeholder="Jini" autocomplete="off" /></label>
           </div>
           <label class="ce-field">
-            <span>Gift (for the invoice)</span>
-            <select name="product">
-              <option value="">No invoice</option>
+            <span>Gift *</span>
+            <select name="product" required>
+              <option value="">Choose the gift</option>
               {Object.entries(PRODUCTS).map(([slug, p]) => <option value={slug}>{p.name}: €{p.price}</option>)}
             </select>
           </label>
           <div class="ce-pair">
-            <label class="ce-field"><span>Invoice email</span><input name="invoiceEmail" type="email" maxlength="120" autocomplete="off" spellcheck="false" /></label>
-            <label class="ce-field"><span>Card email</span><input name="cardEmail" type="email" maxlength="120" autocomplete="off" spellcheck="false" /></label>
+            <label class="ce-field"><span>Invoice email *</span><input name="invoiceEmail" type="email" required maxlength="120" autocomplete="off" spellcheck="false" /></label>
+            <label class="ce-field"><span>Card email (optional)</span><input name="cardEmail" type="email" maxlength="120" autocomplete="off" spellcheck="false" /></label>
           </div>
-          <small>The names and emails are private: they never appear on the card page.</small>
+          <small>* Needed to publish. The names and emails are private: they never appear on the card page.</small>
           <p class="ce-invoice" id="ce-invoice" hidden></p>
         </fieldset>
 
@@ -104,25 +113,16 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
           </div>
         </fieldset>
 
-        <fieldset>
-          <legend>Button after opening</legend>
-          <div class="ce-pair">
-            <label class="ce-field"><span>Text</span><input name="detailsLabel" maxlength="40" /></label>
-            <label class="ce-field"><span>Page</span><input name="detailsUrl" maxlength="300" spellcheck="false" /></label>
-          </div>
-          <small>A page on tangogarden.de. Leave the page empty for no button.</small>
-        </fieldset>
-
         <fieldset class="ce-send">
           <legend>When publishing</legend>
           <label class="ce-check"><input type="checkbox" id="ce-send-invoice" /> <span id="ce-send-invoice-label">Email the invoice</span></label>
           <label class="ce-check"><input type="checkbox" id="ce-send-card" /> <span id="ce-send-card-label">Email the card</span></label>
-          <small>Sent from bookings@tangogarden.de. Tick again later to resend; an invoice keeps its number.</small>
+          <small>Sent from bookings@tangogarden.de when you publish: ticked by default once the emails are filled in. Already sent? Tick again to resend; an invoice keeps its number.</small>
         </fieldset>
 
         <div class="ce-actions">
           <button type="submit" class="ce-btn ce-primary" id="ce-publish">Publish</button>
-          <button type="button" class="ce-btn" id="ce-new">New card</button>
+          <button type="button" class="ce-btn" id="ce-back">← All cards</button>
         </div>
       </form>
 
@@ -159,11 +159,6 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
       </div>
     </div>
 
-    <section class="ce-panel ce-list" aria-labelledby="ce-list-h">
-      <h2 id="ce-list-h">Published cards</h2>
-      <p class="ce-note">Deleting a card can't be undone; its link and QR code then show "This card has been opened".</p>
-      <ul id="ce-cards"></ul>
-    </section>
 
     <div class="ce-measure" aria-hidden="true">
       <div class="tgc-stage ce-measure-phone" id="ce-m-phone"></div>
@@ -173,7 +168,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
 </BaseLayout>
 
 <script>
-  import { EMPTY_CARD, SLUG_RE, cardMarkup, cardUrl, validateCard } from '../../../workers/gardeners-api/cards.js';
+  import { EMPTY_CARD, SLUG_RE, cardMarkup, cardUrl, giftLink, validateCard } from '../../../workers/gardeners-api/cards.js';
   import { qrSvg } from '../../lib/qr-style.js';
 
   type Card = typeof EMPTY_CARD & { updated?: string };
@@ -214,7 +209,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
       (card as Record<string, unknown>)[k] = String(data.get(k) ?? '');
     }
     card.paid = true;
-    return card;
+    return Object.assign(card, giftLink(card.product));
   }
 
   function fillForm(card: Partial<Card>) {
@@ -227,6 +222,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
         el.value = String(v ?? '');
     }
     loaded = card as Loaded;
+    delete form.dataset.dirty;
     showOrderState();
   }
 
@@ -255,12 +251,14 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
   function updateSendLabels() {
     const card = readForm();
     const sent = (iso?: string) => (iso ? ` (sent ${fmt(iso)})` : '');
-    $('ce-send-invoice-label').textContent = card.invoiceEmail
-      ? `Email the invoice to ${card.invoiceEmail}${sent(loaded.sent?.invoice)}`
-      : 'Email the invoice (add the invoice email above)';
+    $('ce-send-invoice-label').textContent = !card.invoiceEmail
+      ? 'Email the invoice (add the invoice email above)'
+      : !card.product
+        ? `Email the invoice to ${card.invoiceEmail} (choose the gift above)`
+        : `Email the invoice to ${card.invoiceEmail}${sent(loaded.sent?.invoice)}`;
     $('ce-send-card-label').textContent = card.cardEmail
       ? `Email the card to ${card.cardEmail}${sent(loaded.sent?.card)}`
-      : 'Email the card (add the card email above)';
+      : 'Email the card (no card email: hand the card over yourself)';
     // Becoming possible ticks the box (unless it went already); impossible unticks it.
     for (const [box, can, done] of [
       [sendInvoice, !!(card.invoiceEmail && card.product), loaded.sent?.invoice],
@@ -489,8 +487,8 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
         editing = edit;
         slugTouched = true;
         render();
+        showEditor();
         say(`Editing /card/${edit}. Publish to save the changes.`);
-        form.scrollIntoView({ behavior: 'smooth' });
       } else if (del) {
         if (!confirm(`Delete /card/${del}? This can't be undone. The link and QR code will show "This card has been opened".`)) return;
         await api(`/${del}`, { method: 'DELETE' });
@@ -535,6 +533,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
         const what = res.sent.map((k: string) => (k === 'invoice' ? `invoice ${res.invoice}` : 'card email')).join(' and ');
         say(`Published: ${link}. Sent the ${esc(what)}.`, 'ok', true);
       }
+      delete form.dataset.dirty;
       showOrderState();
     } catch (err) {
       say(`${(err as Error).message}`, 'error');
@@ -543,13 +542,32 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     }
   });
 
+  // ---- Two views: the list of cards first, the editor for a new or edited card ----
+  function showEditor() {
+    $('ce-list').hidden = true;
+    $('ce-editor').hidden = false;
+    render();
+    fitDesktop();
+    window.scrollTo({ top: 0 });
+  }
+  function showList() {
+    $('ce-editor').hidden = true;
+    $('ce-list').hidden = false;
+    say('');
+    loadList();
+    window.scrollTo({ top: 0 });
+  }
+
   $('ce-new').addEventListener('click', () => {
-    if (!confirm('Start a new card? Unpublished changes are lost.')) return;
     fillForm(EMPTY_CARD);
     editing = '';
     slugTouched = false;
     say('');
-    render();
+    showEditor();
+  });
+  $('ce-back').addEventListener('click', () => {
+    if (form.dataset.dirty && !confirm('Back to all cards? Unpublished changes are lost.')) return;
+    showList();
   });
 
   // ---- Live updates ----
@@ -561,6 +579,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     if (!slugTouched && !editing) slugInput.value = slugify(titleInput.value);
   });
   form.addEventListener('input', render);
+  form.addEventListener('input', () => (form.dataset.dirty = '1'));
   form.addEventListener('input', updateSendLabels);
   form.addEventListener('change', updateSendLabels);
 
@@ -625,6 +644,10 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
   .ce-warn {
     color: #a33a1c;
     font-weight: 600;
+  }
+  .ce-grid[hidden],
+  .ce-list[hidden] {
+    display: none;
   }
   .ce-grid {
     display: grid;

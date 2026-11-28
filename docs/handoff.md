@@ -188,7 +188,7 @@ count can't be undone (see open items).
   everywhere.
 - **Delete** removes the card for good; its link and printed QR code then show "This card has been
   opened" (404, noindex). Unknown addresses show the same page.
-- The details button may only link to a page on tangogarden.de (checked in the editor and the Worker).
+- The button under the opened card is always "See your gift", to that gift's part of `/pages/you-ve-got-tango` (`giftLink` in `workers/gardeners-api/cards.js`). Buyer, recipient, gift and invoice email are required; the card email is optional.
 - **One-time setup (owner),** in this order:
   1. `npx wrangler kv namespace create CARDS --config ./workers/gardeners-api/wrangler.toml`
      (logged in to the tangogarden.de account) and paste the printed id into
