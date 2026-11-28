@@ -233,7 +233,7 @@ describe('invoice and card emails', () => {
       return new Response(JSON.stringify({ ok: true }));
     });
     await put(env, order);
-    const res = await send(env, 'for-my-jini', { invoice: true, card: true, qrPng: 'iVBORw0KGgo=' });
+    const res = await send(env, 'for-my-jini', { invoice: true, card: true, qrPng: 'iVBORw0KGgo=', frontPng: 'iVBORw0KGgo=' });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.invoice).toBe('TG-GIFTCARD-001');
@@ -251,10 +251,13 @@ describe('invoice and card emails', () => {
     expect(card.html).toContain('https://tangogarden.de/card/for-my-jini');
     expect(card.attachments[0]).toMatchObject({ name: 'qr-for-my-jini.png', mimeType: 'image/png' });
     expect(card.html).toContain('src="https://tangogarden.de/card/for-my-jini/qr.png"');
+    expect(card.html).toContain('src="https://tangogarden.de/card/for-my-jini/front.png"');
+    expect(card.html).not.toContain('Is there a gift');
     expect(invoice.html).toContain("Jini's card is ready");
     expect(invoice.html).toContain('16 weeks for the 4 practicas');
 
     // The QR image the email shows is served from the site.
+    expect((await call(env, '/card/for-my-jini/front.png')).status).toBe(200);
     const qr = await call(env, '/card/for-my-jini/qr.png');
     expect(qr.status).toBe(200);
     expect(qr.headers.get('content-type')).toBe('image/png');
@@ -264,6 +267,7 @@ describe('invoice and card emails', () => {
     await call(env, '/gardeners-area/api/cards/for-my-jini', { method: 'DELETE', headers: { origin: 'https://tangogarden.de' } });
     expect(env.CARDS.store.has('invoice:TG-GIFTCARD-001')).toBe(true);
     expect((await call(env, '/card/for-my-jini/qr.png')).status).toBe(404);
+    expect((await call(env, '/card/for-my-jini/front.png')).status).toBe(404);
     vi.unstubAllGlobals();
   });
 

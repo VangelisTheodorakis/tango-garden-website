@@ -284,6 +284,85 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     return canvas.toDataURL('image/png').split(',')[1];
   }
 
+  /**
+   * The card's front as a PNG for the card email, drawn with the same sizes
+   * as card.css (upright 55:85, type in % of the card width) and the same
+   * fonts, since email can't show the live card.
+   */
+  async function cardFrontPngBase64(card: Card): Promise<string> {
+    const W = 640;
+    const H = Math.round((W * 85) / 55);
+    const hand = card.font !== 'inter';
+    const family = hand ? 'Caveat' : 'Inter';
+    const size = { kicker: (hand ? 0.046 : 0.036) * W, title: (hand ? 0.13 : 0.09) * W, hint: (hand ? 0.056 : 0.042) * W };
+    await Promise.all([
+      document.fonts.load(`700 ${size.title}px ${family}`),
+      document.fonts.load(`700 ${size.hint}px ${family}`),
+    ]);
+    const logo = new Image();
+    logo.src = '/assets/logo-icon.svg';
+    await logo.decode();
+
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#fdfcf7';
+    ctx.strokeStyle = '#b9b293';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(2, 2, W - 4, H - 4, 28);
+    ctx.fill();
+    ctx.stroke();
+
+    // Title lines, wrapped to the card's inner width.
+    const inner = W * (1 - 2 * 0.12);
+    ctx.font = `700 ${size.title}px ${family}`;
+    const lines: string[] = [];
+    for (const word of card.title.split(/\s+/)) {
+      const last = lines[lines.length - 1];
+      if (last && ctx.measureText(`${last} ${word}`).width <= inner) lines[lines.length - 1] = `${last} ${word}`;
+      else lines.push(word);
+    }
+    const logoSize = 0.22 * W;
+    const kickerH = card.kicker ? size.kicker * 1.3 : 0;
+    const titleH = lines.length * size.title * 1.1;
+    const pillH = size.hint * 2.2;
+    const total = logoSize + 0.06 * W + kickerH + 0.02 * W + titleH + 0.07 * W + pillH;
+    let y = (H - total) / 2;
+
+    ctx.drawImage(logo, (W - logoSize) / 2, y, logoSize, logoSize);
+    y += logoSize + 0.06 * W;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (card.kicker) {
+      ctx.font = `700 ${size.kicker}px ${family}`;
+      ctx.fillStyle = '#8a9a2a';
+      ctx.letterSpacing = `${0.14 * size.kicker}px`;
+      ctx.fillText(card.kicker.toUpperCase(), W / 2, y + kickerH / 2);
+      ctx.letterSpacing = '0px';
+      y += kickerH;
+    }
+    y += 0.02 * W;
+    ctx.font = `700 ${size.title}px ${family}`;
+    ctx.fillStyle = '#4e5d22';
+    for (const l of lines) {
+      ctx.fillText(l, W / 2, y + (size.title * 1.1) / 2);
+      y += size.title * 1.1;
+    }
+    y += 0.07 * W;
+    ctx.font = `700 ${size.hint}px ${family}`;
+    const hint = 'Tap to open';
+    const pillW = ctx.measureText(hint).width + 2.6 * size.hint;
+    ctx.beginPath();
+    ctx.roundRect((W - pillW) / 2, y, pillW, pillH, pillH / 2);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#4e5d22';
+    ctx.stroke();
+    ctx.fillText(hint, W / 2, y + pillH / 2);
+    return canvas.toDataURL('image/png').split(',')[1];
+  }
+
   const slugify = (s: string) =>
     s
       .toLowerCase()
@@ -445,7 +524,12 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
         say(`Published: ${link}. Sending the emails…`, 'ok', true);
         const res = await api(`/${card.slug}/send`, {
           method: 'POST',
-          body: JSON.stringify({ invoice: wantInvoice, card: wantCard, qrPng: wantCard ? await qrPngBase64() : undefined }),
+          body: JSON.stringify({
+            invoice: wantInvoice,
+            card: wantCard,
+            qrPng: wantCard ? await qrPngBase64() : undefined,
+            frontPng: wantCard ? await cardFrontPngBase64(card) : undefined,
+          }),
         });
         loaded = res.card;
         const what = res.sent.map((k: string) => (k === 'invoice' ? `invoice ${res.invoice}` : 'card email')).join(' and ');

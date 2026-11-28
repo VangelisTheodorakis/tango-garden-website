@@ -40,9 +40,10 @@ async function publicCard(request, env, url) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return html(gonePage(), 405);
   const [slug, file, extra] = url.pathname.slice('/card/'.length).replace(/\/$/, '').split('/');
   const valid = SLUG_RE.test(slug ?? '') && !extra && env.CARDS;
-  // The QR code image the card email shows (stored when the card email is sent).
-  if (file === 'qr.png') {
-    const png = valid ? await env.CARDS.get(qrKey(slug), 'arrayBuffer') : null;
+  // The images the card email shows: the card's front and its QR code
+  // (drawn by the editor and stored when the card email is sent).
+  if (file && IMAGES.includes(file)) {
+    const png = valid ? await env.CARDS.get(imageKey(slug, file), 'arrayBuffer') : null;
     return png
       ? new Response(png, {
           headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=3600', 'x-robots-tag': 'noindex' },
@@ -53,7 +54,12 @@ async function publicCard(request, env, url) {
   return card ? html(cardPage(card), 200) : html(gonePage(), 404);
 }
 
-const qrKey = (slug) => `qr:${slug}`;
+const IMAGES = ['qr.png', 'front.png'];
+const imageKey = (slug, file) => `${file.replace('.png', '')}:${slug}`;
+
+/** A PNG sent by the editor, as base64, or '' if it isn't one we accept. */
+const pngInput = (v) =>
+  typeof v === 'string' && v.length < 1_200_000 && /^[A-Za-z0-9+/=]+$/.test(v) && v.startsWith('iVBOR') ? v : '';
 
 function base64ToBytes(b64) {
   const bin = atob(b64);
@@ -98,7 +104,7 @@ export async function handleCards(request, env, url) {
   if (request.method === 'DELETE') {
     // The card goes; an invoice issued for it stays (invoice:<number>), as it must be kept.
     await env.CARDS.delete(key(slug));
-    await env.CARDS.delete(qrKey(slug));
+    for (const file of IMAGES) await env.CARDS.delete(imageKey(slug, file));
     return json({ deleted: slug });
   }
 
@@ -199,15 +205,16 @@ async function sendEmails(env, slug, input) {
   }
   if (input.card) {
     if (!card.cardEmail) return json({ error: 'Add the email address for the card first.' }, 400);
-    const png =
-      typeof input.qrPng === 'string' && input.qrPng.length < 800_000 && /^[A-Za-z0-9+/=]+$/.test(input.qrPng) ? input.qrPng : '';
-    // Shown in the body from our own site, /card/<slug>/qr.png (an embedded
-    // cid: image didn't show in Gmail), and attached for printing.
-    if (png) await env.CARDS.put(qrKey(slug), base64ToBytes(png));
+    const png = pngInput(input.qrPng);
+    const front = pngInput(input.frontPng);
+    // Shown in the body from our own site, /card/<slug>/front.png and qr.png
+    // (an embedded cid: image didn't show in Gmail); the QR is also attached.
+    if (png) await env.CARDS.put(imageKey(slug, 'qr.png'), base64ToBytes(png));
+    if (front) await env.CARDS.put(imageKey(slug, 'front.png'), base64ToBytes(front));
     messages.push({
       kind: 'card',
       to: card.cardEmail,
-      ...cardEmail(card, { qr: !!png }),
+      ...cardEmail(card, { qr: !!png, front: !!front }),
       attachments: png ? [{ name: `qr-${slug}.png`, mimeType: 'image/png', base64: png }] : [],
     });
   }

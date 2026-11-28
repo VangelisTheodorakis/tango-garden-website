@@ -76,9 +76,11 @@ const STYLE = `
         .next-steps li:last-child { margin-bottom: 0; }
         .next-steps li::before { content: "✓"; position: absolute; left: 0; font-weight: bold; }
         .next-steps a { color: #ffffff; font-weight: 600; }
-        .qr { text-align: center; margin: 4px 0 8px; }
+        .card-front { text-align: center; margin: 24px 0 8px; }
+        .card-front img { width: 260px; max-width: 80%; height: auto; border-radius: 14px; box-shadow: 0 8px 24px rgba(78, 93, 34, 0.18); }
+        .qr { text-align: center; margin: 8px 0 8px; }
         .qr img { width: 180px; height: 180px; border-radius: 8px; }
-        .qr p { font-size: 13px; color: #718096; margin-top: 6px; }
+        .qr p { font-size: 15px; color: #2D5016; font-weight: 600; margin: 10px 0 6px; }
         .footer { background-color: #2D5016; color: #cbd5c0; text-align: center; padding: 25px 20px; font-size: 14px; }
         .footer p { margin: 0 0 10px 0; line-height: 1.6; }
         .footer a { color: #7CAA2D; text-decoration: none; }
@@ -247,13 +249,14 @@ ${invoice.buyer ? `<p><span class="muted">Billed to</span><br><strong>${esc(invo
 }
 
 /**
- * The email to the person the card is for. With `qr`, the body shows the QR
- * code from /card/<slug>/qr.png (stored by the Worker when it sends), and the
- * mailer attaches the same PNG.
+ * The email to the person the card is for. With `front`, the body shows the
+ * card's front (/card/<slug>/front.png), linked to the card; with `qr`, its QR
+ * code (/card/<slug>/qr.png), which the mailer also attaches. The Worker
+ * stores both images, drawn by the editor, when it sends.
  * @param {{ slug: string, title: string, senderName?: string, recipientName?: string }} card
- * @param {{ qr?: boolean }} [options]
+ * @param {{ qr?: boolean, front?: boolean }} [options]
  */
-export function cardEmail(card, { qr = false } = {}) {
+export function cardEmail(card, { qr = false, front = false } = {}) {
   const from = (card.senderName ?? '').trim();
   const to = (card.recipientName ?? '').trim();
   const url = `${SITE}/card/${card.slug}`;
@@ -266,18 +269,20 @@ export function cardEmail(card, { qr = false } = {}) {
                 <h2>${to ? `Dear ${esc(to)},` : 'Hello,'}</h2>
                 <p>${sender} has sent you a little card from Tango Garden, with a few words written just for you.</p>
             </div>
-            <div class="cta"><a href="${esc(url)}" target="_blank" rel="noopener">Open your card</a></div>
 ${
+  front
+    ? `            <div class="card-front"><a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}/front.png" alt="${esc(card.title)}: tap to open your card" width="260" height="402"></a></div>\n`
+    : `            <div class="cta"><a href="${esc(url)}" target="_blank" rel="noopener">Open your card</a></div>\n`
+}${
   qr
-    ? `            <div class="qr"><img src="${esc(url)}/qr.png" alt="QR code for your card" width="180" height="180"><p>Or scan this with your phone.</p></div>\n`
+    ? `            <div class="qr"><p>Or scan it with your phone.</p><img src="${esc(url)}/qr.png" alt="QR code for your card" width="180" height="180"></div>\n`
     : ''
 }            <div class="next-steps">
                 <h2>A few things to know</h2>
                 <ul>
                     <li>Open it when you have a quiet moment: it's made to be read slowly.</li>
                     <li>Tap the card to turn it over, and tap again to close it.</li>
-                    <li>Is there a gift? The button under the card shows the way.</li>
-                    <li>${qr ? 'The QR code is attached too, if you\'d like to print it.' : 'You can come back to the card any time with the button above.'}</li>
+                    <li>${qr ? 'The QR code is attached too, if you\'d like to print it.' : 'You can come back to the card any time with this email.'}</li>
                 </ul>
             </div>`,
   });
