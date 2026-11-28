@@ -1020,10 +1020,21 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     cursor: pointer;
     text-decoration: none;
     display: inline-block;
+    transition: background-color 0.15s ease, color 0.15s ease;
   }
   .ce-table :global(.ce-btn.ce-danger) {
     border-color: #a33a1c;
     color: #a33a1c;
+  }
+  .ce-table :global(.ce-btn:hover),
+  .ce-table :global(.ce-btn:focus-visible) {
+    background: var(--green);
+    color: #fff;
+  }
+  .ce-table :global(.ce-btn.ce-danger:hover),
+  .ce-table :global(.ce-btn.ce-danger:focus-visible) {
+    background: #a33a1c;
+    color: #fff;
   }
   .ce-sr {
     position: absolute;
