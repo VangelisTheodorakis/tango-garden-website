@@ -78,7 +78,7 @@ const STYLE = `
         .next-steps a { color: #ffffff; font-weight: 600; }
         .wide { border-radius: 0 !important; margin: 0 !important; }
         .welcome-message.wide { padding: 24px 20px; }
-        .card-front { text-align: center; }
+        .card-front { text-align: center; padding-top: 24px; }
         .card-front img { display: block; width: 100%; max-width: 600px; height: auto; }
         .qr { text-align: center; margin: 8px 0 8px; }
         .qr img { width: 180px; height: 180px; border-radius: 8px; }
