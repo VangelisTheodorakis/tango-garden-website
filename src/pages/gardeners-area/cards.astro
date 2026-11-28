@@ -51,7 +51,6 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
               {Object.entries(PRODUCTS).map(([slug, p]) => <option value={slug}>{p.name}: €{p.price}</option>)}
             </select>
           </label>
-          <label class="ce-check"><input type="checkbox" name="paid" checked /> <span>Already paid (the invoice says "Paid")</span></label>
           <div class="ce-pair">
             <label class="ce-field"><span>Invoice email</span><input name="invoiceEmail" type="email" maxlength="120" autocomplete="off" spellcheck="false" /></label>
             <label class="ce-field"><span>Card email</span><input name="cardEmail" type="email" maxlength="120" autocomplete="off" spellcheck="false" /></label>
@@ -214,7 +213,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
       if (k === 'paid') continue;
       (card as Record<string, unknown>)[k] = String(data.get(k) ?? '');
     }
-    card.paid = (form.elements.namedItem('paid') as HTMLInputElement).checked;
+    card.paid = true;
     return card;
   }
 

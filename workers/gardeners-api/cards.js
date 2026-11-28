@@ -91,7 +91,7 @@ export function validateCard(input) {
   if (!card.message) return { error: 'The card needs a message.' };
   card.font = FONTS.includes(input.font) ? input.font : 'mixed';
   card.product = input.product && Object.hasOwn(PRODUCTS, input.product) ? input.product : '';
-  card.paid = input.paid !== false;
+  card.paid = true; // the link goes out only once the gift is paid
   for (const key of ['invoiceEmail', 'cardEmail']) {
     card[key] = card[key].toLowerCase();
     if (card[key] && !EMAIL_RE.test(card[key])) return { error: `"${card[key]}" doesn't look like an email address.` };
