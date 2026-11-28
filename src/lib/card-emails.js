@@ -77,7 +77,7 @@ const STYLE = `
         .next-steps li::before { content: "✓"; position: absolute; left: 0; font-weight: bold; }
         .next-steps a { color: #ffffff; font-weight: 600; }
         .card-front { text-align: center; margin: 24px 0 8px; }
-        .card-front img { width: 260px; max-width: 80%; height: auto; border-radius: 14px; box-shadow: 0 8px 24px rgba(78, 93, 34, 0.18); }
+        .card-front img { width: 400px; max-width: 100%; height: auto; border-radius: 12px; box-shadow: 0 8px 24px rgba(78, 93, 34, 0.18); }
         .qr { text-align: center; margin: 8px 0 8px; }
         .qr img { width: 180px; height: 180px; border-radius: 8px; }
         .qr p { font-size: 15px; color: #2D5016; font-weight: 600; margin: 10px 0 6px; }
@@ -271,7 +271,7 @@ export function cardEmail(card, { qr = false, front = false } = {}) {
             </div>
 ${
   front
-    ? `            <div class="card-front"><a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}/front.png" alt="${esc(card.title)}: tap to open your card" width="260" height="402"></a></div>\n`
+    ? `            <div class="card-front"><a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}/front.png" alt="${esc(card.title)}: tap to open your card" width="400" height="259"></a></div>\n`
     : `            <div class="cta"><a href="${esc(url)}" target="_blank" rel="noopener">Open your card</a></div>\n`
 }${
   qr

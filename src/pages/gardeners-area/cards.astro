@@ -286,15 +286,16 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
 
   /**
    * The card's front as a PNG for the card email, drawn with the same sizes
-   * as card.css (upright 55:85, type in % of the card width) and the same
+   * as card.css in landscape (85:55, like the printed card; type in % of the
+   * card width) and the same
    * fonts, since email can't show the live card.
    */
   async function cardFrontPngBase64(card: Card): Promise<string> {
-    const W = 640;
-    const H = Math.round((W * 85) / 55);
+    const W = 1020;
+    const H = Math.round((W * 55) / 85);
     const hand = card.font !== 'inter';
     const family = hand ? 'Caveat' : 'Inter';
-    const size = { kicker: (hand ? 0.046 : 0.036) * W, title: (hand ? 0.13 : 0.09) * W, hint: (hand ? 0.056 : 0.042) * W };
+    const size = { kicker: (hand ? 0.025 : 0.019) * W, title: (hand ? 0.075 : 0.052) * W, hint: (hand ? 0.03 : 0.022) * W };
     await Promise.all([
       document.fonts.load(`700 ${size.title}px ${family}`),
       document.fonts.load(`700 ${size.hint}px ${family}`),
@@ -311,12 +312,12 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     ctx.strokeStyle = '#b9b293';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(2, 2, W - 4, H - 4, 28);
+    ctx.roundRect(2, 2, W - 4, H - 4, 22);
     ctx.fill();
     ctx.stroke();
 
     // Title lines, wrapped to the card's inner width.
-    const inner = W * (1 - 2 * 0.12);
+    const inner = W * (1 - 2 * 0.1);
     ctx.font = `700 ${size.title}px ${family}`;
     const lines: string[] = [];
     for (const word of card.title.split(/\s+/)) {
@@ -324,15 +325,15 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
       if (last && ctx.measureText(`${last} ${word}`).width <= inner) lines[lines.length - 1] = `${last} ${word}`;
       else lines.push(word);
     }
-    const logoSize = 0.22 * W;
+    const logoSize = 0.12 * W;
     const kickerH = card.kicker ? size.kicker * 1.3 : 0;
     const titleH = lines.length * size.title * 1.1;
     const pillH = size.hint * 2.2;
-    const total = logoSize + 0.06 * W + kickerH + 0.02 * W + titleH + 0.07 * W + pillH;
+    const total = logoSize + 0.03 * W + kickerH + 0.01 * W + titleH + 0.035 * W + pillH;
     let y = (H - total) / 2;
 
     ctx.drawImage(logo, (W - logoSize) / 2, y, logoSize, logoSize);
-    y += logoSize + 0.06 * W;
+    y += logoSize + 0.03 * W;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     if (card.kicker) {
@@ -343,14 +344,14 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
       ctx.letterSpacing = '0px';
       y += kickerH;
     }
-    y += 0.02 * W;
+    y += 0.01 * W;
     ctx.font = `700 ${size.title}px ${family}`;
     ctx.fillStyle = '#4e5d22';
     for (const l of lines) {
       ctx.fillText(l, W / 2, y + (size.title * 1.1) / 2);
       y += size.title * 1.1;
     }
-    y += 0.07 * W;
+    y += 0.035 * W;
     ctx.font = `700 ${size.hint}px ${family}`;
     const hint = 'Tap to open';
     const pillW = ctx.measureText(hint).width + 2.6 * size.hint;
