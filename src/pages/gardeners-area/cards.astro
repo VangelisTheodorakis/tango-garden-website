@@ -97,7 +97,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
             <label class="ce-field"><span>Sign-off</span><input name="signoff" maxlength="60" placeholder="Yours," /></label>
             <label class="ce-field"><span>Signature</span><input name="signature" maxlength="60" placeholder="Duc" /></label>
           </div>
-          <label class="ce-field"><span>Date line</span><input name="footer" maxlength="80" placeholder="Wed 2 Dec · 19:30 · Tango Garden" /></label>
+          <label class="ce-field"><span>Date line</span><input name="footer" maxlength="80" placeholder="Filled in from the gift: its next date" /></label>
         </fieldset>
 
         <fieldset>
@@ -171,6 +171,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
 <script>
   import { EMPTY_CARD, SLUG_RE, cardMarkup, cardUrl, giftLink, validateCard } from '../../../workers/gardeners-api/cards.js';
   import { qrSvg } from '../../lib/qr-style.js';
+  import { giftCards } from '../../data/giftCards.js';
 
   type Card = typeof EMPTY_CARD & { updated?: string };
   const API = '/gardeners-area/api/cards';
@@ -573,7 +574,36 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     window.scrollTo({ top: 0 });
   }
 
+  // ---- Date line: by default the gift's next date ----
+  // Class gifts: the first day of the next course (the group, and so the time,
+  // is the recipient's choice). Practica gifts: the next practica, with its time.
+  // Only fills an empty line or one it filled itself, never your own words.
+  const footerInput = form.elements.namedItem('footer') as HTMLInputElement;
+  const feedCache: Record<string, Promise<{ events: { date: string; time: string }[] }>> = {};
+  let autoFooter = '';
+  async function defaultFooter(product: string) {
+    const gift = giftCards.find((g) => g.slug === product);
+    if (!gift) return '';
+    const url = gift.kind === 'classes' ? '/assets/data/regular-classes.json' : '/assets/data/practicas.json';
+    feedCache[url] ??= fetch(url).then((r) => r.json());
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());
+    const next = (await feedCache[url]).events.find((e) => e.date >= today);
+    if (!next) return '';
+    const day = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+      new Date(`${next.date}T00:00:00Z`)
+    );
+    const time = next.time.split('–')[0].trim();
+    return gift.kind === 'classes' ? `${day} · Tango Garden` : `${day} · ${time} · Tango Garden`;
+  }
+  form.elements.namedItem('product')!.addEventListener('change', async (e) => {
+    const line = await defaultFooter((e.target as HTMLSelectElement).value).catch(() => '');
+    if (!line || (footerInput.value && footerInput.value !== autoFooter)) return;
+    footerInput.value = autoFooter = line;
+    footerInput.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
   $('ce-new').addEventListener('click', () => {
+    autoFooter = '';
     fillForm(EMPTY_CARD);
     editing = '';
     slugTouched = false;
