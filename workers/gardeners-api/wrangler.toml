@@ -8,6 +8,8 @@
 #   npx wrangler secret put GA_SA_KEY --config ./wrangler.toml
 #   npx wrangler secret put ACCESS_AUD --config ./wrangler.toml
 #   npx wrangler secret put ALLOWED_EMAILS --config ./wrangler.toml
+#   npx wrangler secret put CARD_MAIL_URL --config ./wrangler.toml     card emails: the Apps
+#   npx wrangler secret put CARD_MAIL_SECRET --config ./wrangler.toml  Script mailer (CardMailer.gs)
 #
 # Setup steps: docs/gardeners-area-setup.md
 name = "tango-garden-gardeners"

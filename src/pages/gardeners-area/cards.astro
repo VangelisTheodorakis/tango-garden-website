@@ -12,7 +12,7 @@
  * localhost there is no API: the editor, preview and QR work, publishing doesn't.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { FONTS, FONT_LABELS } from '../../../workers/gardeners-api/cards.js';
+import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/cards.js';
 ---
 
 <BaseLayout
@@ -38,6 +38,28 @@ import { FONTS, FONT_LABELS } from '../../../workers/gardeners-api/cards.js';
 
     <div class="ce-grid">
       <form class="ce-form" id="ce-form" novalidate>
+        <fieldset>
+          <legend>Order</legend>
+          <div class="ce-pair">
+            <label class="ce-field"><span>From (buyer)</span><input name="senderName" maxlength="60" placeholder="Duc" autocomplete="off" /></label>
+            <label class="ce-field"><span>For (recipient)</span><input name="recipientName" maxlength="60" placeholder="Jini" autocomplete="off" /></label>
+          </div>
+          <label class="ce-field">
+            <span>Gift (for the invoice)</span>
+            <select name="product">
+              <option value="">No invoice</option>
+              {Object.entries(PRODUCTS).map(([slug, p]) => <option value={slug}>{p.name}: €{p.price}</option>)}
+            </select>
+          </label>
+          <label class="ce-check"><input type="checkbox" name="paid" checked /> <span>Already paid (the invoice says "Paid")</span></label>
+          <div class="ce-pair">
+            <label class="ce-field"><span>Invoice email</span><input name="invoiceEmail" type="email" maxlength="120" autocomplete="off" spellcheck="false" /></label>
+            <label class="ce-field"><span>Card email</span><input name="cardEmail" type="email" maxlength="120" autocomplete="off" spellcheck="false" /></label>
+          </div>
+          <small>The names and emails are private: they never appear on the card page.</small>
+          <p class="ce-invoice" id="ce-invoice" hidden></p>
+        </fieldset>
+
         <fieldset>
           <legend>Address</legend>
           <label class="ce-field">
@@ -90,6 +112,13 @@ import { FONTS, FONT_LABELS } from '../../../workers/gardeners-api/cards.js';
             <label class="ce-field"><span>Page</span><input name="detailsUrl" maxlength="300" spellcheck="false" /></label>
           </div>
           <small>A page on tangogarden.de. Leave the page empty for no button.</small>
+        </fieldset>
+
+        <fieldset class="ce-send">
+          <legend>When publishing</legend>
+          <label class="ce-check"><input type="checkbox" id="ce-send-invoice" /> <span id="ce-send-invoice-label">Email the invoice</span></label>
+          <label class="ce-check"><input type="checkbox" id="ce-send-card" /> <span id="ce-send-card-label">Email the card</span></label>
+          <small>Sent from bookings@tangogarden.de. Tick again later to resend; an invoice keeps its number.</small>
         </fieldset>
 
         <div class="ce-actions">
@@ -160,7 +189,15 @@ import { FONTS, FONT_LABELS } from '../../../workers/gardeners-api/cards.js';
   const slugInput = form.elements.namedItem('slug') as HTMLInputElement;
   const titleInput = form.elements.namedItem('title') as HTMLInputElement;
 
-  let published: { slug: string; title?: string; updated?: string }[] = [];
+  let published: {
+    slug: string;
+    title?: string;
+    updated?: string;
+    senderName?: string;
+    recipientName?: string;
+    invoice?: string;
+    sent?: { invoice?: string; card?: string };
+  }[] = [];
   let editing = ''; // slug of the card loaded for editing
   let slugTouched = false;
 
@@ -174,8 +211,10 @@ import { FONTS, FONT_LABELS } from '../../../workers/gardeners-api/cards.js';
     const data = new FormData(form);
     const card = { ...EMPTY_CARD } as Card;
     for (const k of Object.keys(EMPTY_CARD) as (keyof typeof EMPTY_CARD)[]) {
-      (card as Record<string, string>)[k] = String(data.get(k) ?? '');
+      if (k === 'paid') continue;
+      (card as Record<string, unknown>)[k] = String(data.get(k) ?? '');
     }
+    card.paid = (form.elements.namedItem('paid') as HTMLInputElement).checked;
     return card;
   }
 
@@ -184,8 +223,65 @@ import { FONTS, FONT_LABELS } from '../../../workers/gardeners-api/cards.js';
     for (const [k, v] of Object.entries(c)) {
       const el = form.elements.namedItem(k);
       if (el instanceof RadioNodeList) el.value = String(v);
-      else if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.value = String(v ?? '');
+      else if (el instanceof HTMLInputElement && el.type === 'checkbox') el.checked = v !== false;
+      else if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)
+        el.value = String(v ?? '');
     }
+    loaded = card as Loaded;
+    showOrderState();
+  }
+
+  // ---- What the Worker already did for the loaded card: invoice, emails ----
+  type Loaded = Partial<Card> & {
+    invoice?: { number: string; date: string; amount: number };
+    sent?: { invoice?: string; card?: string };
+  };
+  let loaded: Loaded = {};
+  const sendInvoice = $<HTMLInputElement>('ce-send-invoice');
+  const sendCard = $<HTMLInputElement>('ce-send-card');
+
+  function showOrderState() {
+    const inv = $('ce-invoice');
+    inv.hidden = !loaded.invoice;
+    if (loaded.invoice) {
+      inv.textContent = `Invoice ${loaded.invoice.number} issued ${loaded.invoice.date} (€${loaded.invoice.amount}). It keeps its number and amount when resent.`;
+    }
+    // New cards: tick what can be sent. Loaded cards: tick only what hasn't gone yet.
+    const card = readForm();
+    sendInvoice.checked = !!(card.product && card.invoiceEmail && !loaded.sent?.invoice);
+    sendCard.checked = !!(card.cardEmail && !loaded.sent?.card);
+    updateSendLabels();
+  }
+
+  function updateSendLabels() {
+    const card = readForm();
+    const sent = (iso?: string) => (iso ? ` (sent ${fmt(iso)})` : '');
+    $('ce-send-invoice-label').textContent = card.invoiceEmail
+      ? `Email the invoice to ${card.invoiceEmail}${sent(loaded.sent?.invoice)}`
+      : 'Email the invoice (add the invoice email above)';
+    $('ce-send-card-label').textContent = card.cardEmail
+      ? `Email the card to ${card.cardEmail}${sent(loaded.sent?.card)}`
+      : 'Email the card (add the card email above)';
+    // Becoming possible ticks the box (unless it went already); impossible unticks it.
+    for (const [box, can, done] of [
+      [sendInvoice, !!(card.invoiceEmail && card.product), loaded.sent?.invoice],
+      [sendCard, !!card.cardEmail, loaded.sent?.card],
+    ] as const) {
+      if (can && box.disabled && !done) box.checked = true;
+      box.disabled = !can;
+      if (!can) box.checked = false;
+    }
+  }
+
+  /** The QR code as a 1024px PNG, base64, for the card email. */
+  async function qrPngBase64(): Promise<string> {
+    const img = new Image();
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrText)}`;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1024;
+    canvas.getContext('2d')!.drawImage(img, 0, 0, 1024, 1024);
+    return canvas.toDataURL('image/png').split(',')[1];
   }
 
   const slugify = (s: string) =>
@@ -288,8 +384,9 @@ import { FONTS, FONT_LABELS } from '../../../workers/gardeners-api/cards.js';
             .map(
               (c) => `<li>
                 <div><strong>${esc(c.title ?? c.slug)}</strong>
+                ${c.senderName || c.recipientName ? `<span>${esc(c.senderName || '?')} → ${esc(c.recipientName || '?')}</span>` : ''}
                 <a href="/card/${esc(c.slug)}" target="_blank" rel="noopener">/card/${esc(c.slug)}</a>
-                <small>${esc(fmt(c.updated))}</small></div>
+                <small>${esc(fmt(c.updated))}${c.invoice ? ` · invoice ${esc(c.invoice)}` : ''}${c.sent?.invoice ? ' · invoice sent' : ''}${c.sent?.card ? ' · card sent' : ''}</small></div>
                 <div class="ce-row-actions">
                   <button type="button" class="ce-btn" data-edit="${esc(c.slug)}">Edit</button>
                   <button type="button" class="ce-btn ce-danger" data-delete="${esc(c.slug)}">Delete</button>
@@ -336,13 +433,29 @@ import { FONTS, FONT_LABELS } from '../../../workers/gardeners-api/cards.js';
     if (card.slug !== editing && published.some((p) => p.slug === card.slug)) {
       if (!confirm(`/card/${card.slug} already exists. Replace that card?`)) return;
     }
+    const wantInvoice = sendInvoice.checked;
+    const wantCard = sendCard.checked;
+    const link = `<a href="/card/${esc(card.slug)}" target="_blank" rel="noopener">${esc(cardUrl(card.slug))}</a>`;
     try {
-      await api(`/${card.slug}`, { method: 'PUT', body: JSON.stringify(card) });
+      const saved = await api(`/${card.slug}`, { method: 'PUT', body: JSON.stringify(card) });
       editing = card.slug;
-      say(`Published: <a href="/card/${esc(card.slug)}" target="_blank" rel="noopener">${esc(cardUrl(card.slug))}</a>`, 'ok', true);
-      loadList();
+      loaded = saved.card;
+      say(`Published: ${link}`, 'ok', true);
+      if (wantInvoice || wantCard) {
+        say(`Published: ${link}. Sending the emails…`, 'ok', true);
+        const res = await api(`/${card.slug}/send`, {
+          method: 'POST',
+          body: JSON.stringify({ invoice: wantInvoice, card: wantCard, qrPng: wantCard ? await qrPngBase64() : undefined }),
+        });
+        loaded = res.card;
+        const what = res.sent.map((k: string) => (k === 'invoice' ? `invoice ${res.invoice}` : 'card email')).join(' and ');
+        say(`Published: ${link}. Sent the ${esc(what)}.`, 'ok', true);
+      }
+      showOrderState();
     } catch (err) {
-      say((err as Error).message, 'error');
+      say(`${(err as Error).message}`, 'error');
+    } finally {
+      loadList();
     }
   });
 
@@ -364,6 +477,8 @@ import { FONTS, FONT_LABELS } from '../../../workers/gardeners-api/cards.js';
     if (!slugTouched && !editing) slugInput.value = slugify(titleInput.value);
   });
   form.addEventListener('input', render);
+  form.addEventListener('input', updateSendLabels);
+  form.addEventListener('change', updateSendLabels);
 
   document.querySelectorAll<HTMLButtonElement>('.ce-toggle button').forEach((b) =>
     b.addEventListener('click', () => {
@@ -464,7 +579,7 @@ import { FONTS, FONT_LABELS } from '../../../workers/gardeners-api/cards.js';
     font-weight: 600;
     font-size: 0.92rem;
   }
-  .ce input:not([type='radio']),
+  .ce input:not([type='radio']):not([type='checkbox']),
   .ce textarea {
     font: inherit;
     width: 100%;
@@ -510,6 +625,48 @@ import { FONTS, FONT_LABELS } from '../../../workers/gardeners-api/cards.js';
   .ce-fonts {
     display: grid;
     gap: 8px;
+  }
+  .ce select {
+    font: inherit;
+    width: 100%;
+    min-width: 0;
+    padding: 9px 11px;
+    border: 1.5px solid #c9c3a4;
+    border-radius: 8px;
+    background: #fff;
+    color: inherit;
+  }
+  .ce-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 480px) {
+    .ce-pair {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+  }
+  .ce-check input:disabled + span {
+    color: #8a8d78;
+  }
+  .ce-invoice {
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #eef3e2;
+    color: #2f6b1f;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  .ce-send {
+    background: #fbf9ef;
+    border: 1px solid #e2dcc0 !important;
+    border-radius: 12px;
+    padding: 12px 14px 6px !important;
   }
   .ce-radio {
     display: flex;

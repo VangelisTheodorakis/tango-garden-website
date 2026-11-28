@@ -6,14 +6,19 @@
  *   GET    /gardeners-area/api/cards/<slug>    one card, to edit it
  *   PUT    /gardeners-area/api/cards/<slug>    publish (create or replace)
  *   DELETE /gardeners-area/api/cards/<slug>    remove; the link then shows the "opened" page
+ *   POST   /gardeners-area/api/cards/<slug>/send   email the invoice and/or the card
  *
  * Cards live in the KV namespace bound as CARDS, key `card:<slug>`, with the
- * title and date as metadata so the list needs no extra reads. The API needs
+ * title, names and date as metadata so the list needs no extra reads. Invoices
+ * are kept apart (`invoice:TG-2026-001`, numbered per year by `invoice-seq:2026`)
+ * and outlive their card. Emails go through the Apps Script mailer
+ * (apps-script/CardMailer.gs; secrets CARD_MAIL_URL and CARD_MAIL_SECRET). The API needs
  * the same Access check as the dashboard; writes must also come from the site
  * itself (Origin), so another page can't post with the signed-in cookie.
  */
 import { verifyAccess } from './access.js';
-import { PAGE_HEADERS, SLUG_RE, cardPage, gonePage, validateCard } from './cards.js';
+import { PAGE_HEADERS, PRODUCTS, SLUG_RE, cardPage, gonePage, validateCard } from './cards.js';
+import { cardEmail, invoiceDocument, invoiceEmail } from '../../src/lib/card-emails.js';
 
 const API = '/gardeners-area/api/cards';
 const key = (slug) => `card:${slug}`;
@@ -58,18 +63,21 @@ export async function handleCards(request, env, url) {
     return json({ cards });
   }
 
-  const slug = rest.replace(/^\//, '').replace(/\/$/, '');
-  if (!SLUG_RE.test(slug)) return json({ error: 'invalid address' }, 400);
+  const [slug, action] = rest.replace(/^\//, '').replace(/\/$/, '').split('/');
+  if (!SLUG_RE.test(slug ?? '')) return json({ error: 'invalid address' }, 400);
+  if (action && action !== 'send') return json({ error: 'not found' }, 404);
 
-  if (request.method === 'GET') {
+  if (request.method === 'GET' && !action) {
     const card = await env.CARDS.get(key(slug), 'json');
     return card ? json({ card }) : json({ error: 'not found' }, 404);
   }
 
-  if (request.method !== 'PUT' && request.method !== 'DELETE') return json({ error: 'method not allowed' }, 405);
+  const allowed = action ? ['POST'] : ['PUT', 'DELETE'];
+  if (!allowed.includes(request.method)) return json({ error: 'method not allowed' }, 405);
   if (request.headers.get('origin') !== url.origin) return json({ error: 'forbidden' }, 403);
 
   if (request.method === 'DELETE') {
+    // The card goes; an invoice issued for it stays (invoice:<number>), as it must be kept.
     await env.CARDS.delete(key(slug));
     return json({ deleted: slug });
   }
@@ -78,14 +86,127 @@ export async function handleCards(request, env, url) {
   try {
     input = await request.json();
   } catch {
-    return json({ error: 'The card data is not valid JSON.' }, 400);
+    return json({ error: 'The request is not valid JSON.' }, 400);
   }
+
+  if (action === 'send') return sendEmails(env, slug, input);
+
   const result = validateCard(input);
   if ('error' in result) return json({ error: result.error }, 400);
   if (result.card.slug !== slug) return json({ error: 'The address does not match the card.' }, 400);
-  const card = { ...result.card, updated: new Date().toISOString() };
-  await env.CARDS.put(key(slug), JSON.stringify(card), {
-    metadata: { title: card.title, updated: card.updated },
-  });
+  // Keep what only the Worker writes: the issued invoice and when emails went out.
+  const before = await env.CARDS.get(key(slug), 'json');
+  const card = {
+    ...result.card,
+    ...(before?.invoice ? { invoice: before.invoice } : {}),
+    ...(before?.sent ? { sent: before.sent } : {}),
+    updated: new Date().toISOString(),
+  };
+  await saveCard(env, card);
   return json({ card });
+}
+
+function saveCard(env, card) {
+  return env.CARDS.put(key(card.slug), JSON.stringify(card), {
+    metadata: {
+      title: card.title,
+      updated: card.updated,
+      senderName: card.senderName || undefined,
+      recipientName: card.recipientName || undefined,
+      invoice: card.invoice?.number,
+      sent: card.sent,
+    },
+  });
+}
+
+/** Today in Cologne, as YYYY-MM-DD. */
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());
+
+/**
+ * The card's invoice: the one already issued, or a new one with the next
+ * number of the year (TG-2026-001). Each invoice is also kept on its own
+ * (invoice:<number>), so deleting the card never deletes the invoice.
+ * KV has no transactions; at a few cards a week, two invoices in the same
+ * second are not a real risk.
+ */
+async function invoiceFor(env, card) {
+  if (card.invoice) return card.invoice;
+  const product = PRODUCTS[card.product];
+  const date = today();
+  const year = date.slice(0, 4);
+  const seqKey = `invoice-seq:${year}`;
+  const next = Number((await env.CARDS.get(seqKey)) ?? 0) + 1;
+  await env.CARDS.put(seqKey, String(next));
+  const invoice = {
+    number: `TG-${year}-${String(next).padStart(3, '0')}`,
+    date,
+    buyer: card.senderName,
+    recipient: card.recipientName,
+    product: card.product,
+    productName: product.name,
+    amount: product.price,
+    paid: card.paid,
+    email: card.invoiceEmail,
+    card: card.slug,
+  };
+  await env.CARDS.put(`invoice:${invoice.number}`, JSON.stringify(invoice));
+  return invoice;
+}
+
+/**
+ * POST /gardeners-area/api/cards/<slug>/send  { invoice: bool, card: bool, qrPng?: base64 }
+ * Renders the emails and hands them to the Apps Script mailer, which sends
+ * them from bookings@ (copies stay in its Sent folder).
+ */
+async function sendEmails(env, slug, input) {
+  if (!env.CARD_MAIL_URL || !env.CARD_MAIL_SECRET) {
+    return json({ error: 'Email sending is not set up yet (CARD_MAIL_URL / CARD_MAIL_SECRET).' }, 503);
+  }
+  const card = await env.CARDS.get(key(slug), 'json');
+  if (!card) return json({ error: 'Publish the card first.' }, 404);
+
+  const messages = [];
+  if (input.invoice) {
+    if (!card.product) return json({ error: 'Choose the gift for the invoice first.' }, 400);
+    if (!card.invoiceEmail) return json({ error: 'Add the email address for the invoice first.' }, 400);
+    card.invoice = await invoiceFor(env, card);
+    const mail = invoiceEmail(card.invoice);
+    messages.push({
+      kind: 'invoice',
+      to: card.invoiceEmail,
+      ...mail,
+      pdf: { name: `Tango-Garden-Invoice-${card.invoice.number}.pdf`, html: invoiceDocument(card.invoice) },
+    });
+  }
+  if (input.card) {
+    if (!card.cardEmail) return json({ error: 'Add the email address for the card first.' }, 400);
+    const png = typeof input.qrPng === 'string' && /^[A-Za-z0-9+/=]+$/.test(input.qrPng) ? input.qrPng : '';
+    messages.push({
+      kind: 'card',
+      to: card.cardEmail,
+      ...cardEmail(card),
+      attachments: png ? [{ name: `qr-${slug}.png`, mimeType: 'image/png', base64: png }] : [],
+    });
+  }
+  if (!messages.length) return json({ error: 'Nothing to send.' }, 400);
+
+  // Save the invoice number before sending, so a failed send never reuses it.
+  if (card.invoice) await saveCard(env, card);
+
+  const res = await fetch(env.CARD_MAIL_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ secret: env.CARD_MAIL_SECRET, messages }),
+  });
+  const answer = await res.json().catch(() => ({}));
+  if (!res.ok || !answer.ok) {
+    console.error('mailer', res.status, answer);
+    return json({ error: `The mailer didn't send: ${answer.error ?? `answer ${res.status}`}.` }, 502);
+  }
+
+  const now = new Date().toISOString();
+  card.sent = { ...(card.sent ?? {}) };
+  for (const m of messages) card.sent[m.kind] = now;
+  await saveCard(env, card);
+  return json({ sent: messages.map((m) => m.kind), invoice: card.invoice?.number ?? null, card });
 }

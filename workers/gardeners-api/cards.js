@@ -10,6 +10,9 @@
  * Everything a person types is escaped here; nothing is ever inserted raw.
  */
 
+import { PRODUCTS } from '../../src/lib/card-emails.js';
+
+export { PRODUCTS };
 export const SITE = 'https://tangogarden.de';
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const FONTS = ['mixed', 'caveat', 'inter'];
@@ -31,7 +34,15 @@ const LIMITS = {
   footer: 80,
   detailsLabel: 40,
   detailsUrl: 300,
+  // The order: who gives it, who gets it, where the emails go. Private:
+  // never shown on the public card page.
+  senderName: 60,
+  recipientName: 60,
+  invoiceEmail: 120,
+  cardEmail: 120,
 };
+
+const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i;
 
 export const cardUrl = (slug) => `${SITE}/card/${slug}`;
 
@@ -48,6 +59,13 @@ export const EMPTY_CARD = {
   font: 'mixed',
   detailsLabel: 'See your gift',
   detailsUrl: '/pages/you-ve-got-tango',
+  senderName: '',
+  recipientName: '',
+  /** A gift card slug from src/data/giftCards.js, or '' for no invoice. */
+  product: '',
+  paid: true,
+  invoiceEmail: '',
+  cardEmail: '',
 };
 
 /** @typedef {typeof EMPTY_CARD} Card */
@@ -72,6 +90,12 @@ export function validateCard(input) {
   if (!card.title) return { error: 'The card needs a title for its front.' };
   if (!card.message) return { error: 'The card needs a message.' };
   card.font = FONTS.includes(input.font) ? input.font : 'mixed';
+  card.product = input.product && Object.hasOwn(PRODUCTS, input.product) ? input.product : '';
+  card.paid = input.paid !== false;
+  for (const key of ['invoiceEmail', 'cardEmail']) {
+    card[key] = card[key].toLowerCase();
+    if (card[key] && !EMAIL_RE.test(card[key])) return { error: `"${card[key]}" doesn't look like an email address.` };
+  }
   // The details button may only lead to a page of this site.
   if (card.detailsUrl) {
     let u;

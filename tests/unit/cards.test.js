@@ -194,3 +194,108 @@ describe('qrSvg', () => {
     expect(svg).toContain('#576D1F');
   });
 });
+
+describe('order fields', () => {
+  it('checks the emails and the gift, and keeps them private', () => {
+    expect(validateCard({ ...jini, invoiceEmail: 'not-an-email' })).toHaveProperty('error');
+    const { card } = validateCard({ ...jini, product: 'practica-4', invoiceEmail: 'Duc@Example.com', senderName: 'Duc' });
+    expect(card).toMatchObject({ product: 'practica-4', invoiceEmail: 'duc@example.com', paid: true });
+    expect(validateCard({ ...jini, product: 'free-lunch' }).card.product).toBe('');
+    const html = cardPage(card);
+    expect(html).not.toContain('duc@example.com');
+  });
+});
+
+describe('invoice and card emails', () => {
+  const order = {
+    ...jini,
+    senderName: 'Duc',
+    recipientName: 'Jini',
+    product: 'practica-4',
+    invoiceEmail: 'duc@example.com',
+    cardEmail: 'jini@example.com',
+  };
+  const mailEnv = (mailer) => {
+    vi.stubGlobal('fetch', mailer);
+    return { CARDS: fakeKv(), CARD_MAIL_URL: 'https://script.example/exec', CARD_MAIL_SECRET: 's3cret' };
+  };
+  const send = (env, slug, body) =>
+    call(env, `/gardeners-area/api/cards/${slug}/send`, {
+      method: 'POST',
+      headers: { origin: 'https://tangogarden.de' },
+      body: JSON.stringify(body),
+    });
+
+  it('sends the invoice with a PDF and the card with its QR code', async () => {
+    const posted = [];
+    const env = mailEnv(async (url, init) => {
+      posted.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ ok: true }));
+    });
+    await put(env, order);
+    const res = await send(env, 'for-my-jini', { invoice: true, card: true, qrPng: 'iVBORw0KGgo=' });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const year = new Date().getFullYear();
+    expect(body.invoice).toBe(`TG-${year}-001`);
+
+    const { secret, messages } = posted[0];
+    expect(secret).toBe('s3cret');
+    const [invoice, card] = messages;
+    expect(invoice).toMatchObject({ kind: 'invoice', to: 'duc@example.com' });
+    expect(invoice.pdf.name).toBe(`Tango-Garden-Invoice-TG-${year}-001.pdf`);
+    expect(invoice.pdf.html).toContain('§ 19 UStG');
+    expect(invoice.pdf.html).toContain('Domagkstraße 6');
+    expect(invoice.pdf.html).toContain('€40.00');
+    expect(invoice.pdf.html).toContain('Garden Practica, 4-Practica Pass (for Jini)');
+    expect(card).toMatchObject({ kind: 'card', to: 'jini@example.com', subject: 'Duc sent you a little tango card' });
+    expect(card.html).toContain('https://tangogarden.de/card/for-my-jini');
+    expect(card.attachments[0]).toMatchObject({ name: 'qr-for-my-jini.png', mimeType: 'image/png' });
+
+    // The invoice is kept on its own, and survives deleting the card.
+    await call(env, '/gardeners-area/api/cards/for-my-jini', { method: 'DELETE', headers: { origin: 'https://tangogarden.de' } });
+    expect(env.CARDS.store.has(`invoice:TG-${year}-001`)).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it('numbers invoices in order and keeps the number when resent or republished', async () => {
+    const env = mailEnv(async () => new Response(JSON.stringify({ ok: true })));
+    await put(env, order);
+    await put(env, { ...order, slug: 'for-someone-else' });
+    const first = await (await send(env, 'for-my-jini', { invoice: true })).json();
+    const second = await (await send(env, 'for-someone-else', { invoice: true })).json();
+    expect(second.invoice.slice(-3)).toBe('002');
+    await put(env, { ...order, message: 'Edited.' });
+    const again = await (await send(env, 'for-my-jini', { invoice: true })).json();
+    expect(again.invoice).toBe(first.invoice);
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps a used invoice number even when the mailer fails', async () => {
+    const env = mailEnv(async () => new Response(JSON.stringify({ ok: false, error: 'quota' })));
+    await put(env, order);
+    const res = await send(env, 'for-my-jini', { invoice: true });
+    expect(res.status).toBe(502);
+    const saved = await env.CARDS.get('card:for-my-jini', 'json');
+    expect(saved.invoice.number).toMatch(/-001$/);
+    expect(saved.sent).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it('explains what is missing instead of sending', async () => {
+    const env = mailEnv(async () => new Response(JSON.stringify({ ok: true })));
+    await put(env, { ...order, product: '', cardEmail: '' });
+    expect((await send(env, 'for-my-jini', { invoice: true })).status).toBe(400);
+    expect((await send(env, 'for-my-jini', { card: true })).status).toBe(400);
+    expect((await send(env, 'nobody', { card: true })).status).toBe(404);
+    expect((await send({ CARDS: fakeKv() }, 'for-my-jini', { card: true })).status).toBe(503);
+    vi.unstubAllGlobals();
+  });
+
+  it('escapes names in the emails', async () => {
+    const { cardEmail } = await import('../../src/lib/card-emails.js');
+    const { html } = cardEmail({ slug: 'x', title: 'x', senderName: '<b>Duc</b>', recipientName: 'Jini' });
+    expect(html).not.toContain('<b>Duc</b>');
+    expect(html).toContain('&lt;b&gt;Duc&lt;/b&gt;');
+  });
+});

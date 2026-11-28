@@ -199,6 +199,19 @@ count can't be undone (see open items).
   4. Open `/gardeners-area/cards` in a private window: it must ask for the Google login. The Access
      app on `/gardeners-area` covers sub-paths; if it doesn't, add `gardeners-area/cards` to it.
 - Jini's first card (`/pages/for-my-jini`) is a static page from before the editor; it stays as is.
+- **Order and emails:** each card can carry the buyer and recipient names, the gift (2/4 practicas
+  or the 4-Class Pass, prices from `src/data/giftCards.js`), "paid", an invoice email and a card
+  email (they can be different people). Private: never on the card page. On publish the editor
+  can send the **invoice** (email + PDF) to the buyer and the **card email** (link + QR PNG) to the
+  recipient. Templates: `src/lib/card-emails.js` (same look as the registration email).
+- **Invoices:** simplified invoice (Kleinbetragsrechnung, § 33 UStDV; all gift cards are under
+  €250) with the § 19 UStG note, numbered `TG-<year>-001…` per year. Each is also stored on its own
+  in KV (`invoice:<number>`) and survives deleting the card; resending keeps number and amount.
+  The PDFs sent are in bookings@'s Sent folder. Have the accountant confirm the format once.
+- **Sending:** `apps-script/CardMailer.gs`, a standalone Apps Script web app run as the account
+  that sends as bookings@ (like the registration emails, no new email provider). Setup steps are at
+  the top of that file; then `wrangler secret put CARD_MAIL_URL` and `CARD_MAIL_SECRET` on the
+  `tango-garden-gardeners` Worker and redeploy it.
 
 ## 8. Gotchas
 

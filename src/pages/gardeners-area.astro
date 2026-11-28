@@ -22,8 +22,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <header class="gd-head">
       <div>
         <h1>Gardeners' Area</h1>
-        <p class="gd-sub">How people find the courses and sign up. <a href="/gardeners-area/cards">Personal cards →</a></p>
+        <p class="gd-sub">How people find the courses and sign up.</p>
       </div>
+      <a class="gd-cards-btn" href="/gardeners-area/cards">✉️ Personal cards</a>
       <div class="gd-periods" role="group" aria-label="Period">
         <button type="button" data-days="7" aria-pressed="false">7 days</button>
         <button type="button" data-days="28" aria-pressed="true">28 days</button>
@@ -186,6 +187,21 @@ import BaseLayout from '../layouts/BaseLayout.astro';
   .gd-sub {
     color: var(--text-light);
     margin: 4px 0 0;
+  }
+  .gd-cards-btn {
+    margin-left: auto;
+    padding: 10px 20px;
+    border-radius: 999px;
+    background: var(--green);
+    color: #fff;
+    font-weight: 600;
+    font-size: 0.95rem;
+    text-decoration: none;
+    transition: background 0.2s ease;
+  }
+  .gd-cards-btn:hover,
+  .gd-cards-btn:focus-visible {
+    background: #a85a2c;
   }
   .gd-periods {
     display: inline-flex;
