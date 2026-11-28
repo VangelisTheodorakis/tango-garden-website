@@ -205,7 +205,7 @@ count can't be undone (see open items).
   can send the **invoice** (email + PDF) to the buyer and the **card email** (link + QR PNG) to the
   recipient. Templates: `src/lib/card-emails.js` (same look as the registration email).
 - **Invoices:** simplified invoice (Kleinbetragsrechnung, § 33 UStDV; all gift cards are under
-  €250) with the § 19 UStG note, numbered `TG-<year>-001…` per year. Each is also stored on its own
+  €250) with the § 19 UStG note, numbered `TG-GIFTCARD-001`, `002`… (one running count, not reset per year). Each is also stored on its own
   in KV (`invoice:<number>`) and survives deleting the card; resending keeps number and amount.
   The PDFs sent are in bookings@'s Sent folder. Have the accountant confirm the format once.
 - **Sending:** `apps-script/CardMailer.gs`, a standalone Apps Script web app run as the account

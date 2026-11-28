@@ -10,7 +10,7 @@
  *
  * Cards live in the KV namespace bound as CARDS, key `card:<slug>`, with the
  * title, names and date as metadata so the list needs no extra reads. Invoices
- * are kept apart (`invoice:TG-2026-001`, numbered per year by `invoice-seq:2026`)
+ * are kept apart (`invoice:TG-GIFTCARD-001`, numbered by `invoice-seq:giftcard`)
  * and outlive their card. Emails go through the Apps Script mailer
  * (apps-script/CardMailer.gs; secrets CARD_MAIL_URL and CARD_MAIL_SECRET). The API needs
  * the same Access check as the dashboard; writes must also come from the site
@@ -124,7 +124,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin'
 
 /**
  * The card's invoice: the one already issued, or a new one with the next
- * number of the year (TG-2026-001). Each invoice is also kept on its own
+ * gift card number (TG-GIFTCARD-001, one running count). Each invoice is also kept on its own
  * (invoice:<number>), so deleting the card never deletes the invoice.
  * KV has no transactions; at a few cards a week, two invoices in the same
  * second are not a real risk.
@@ -133,12 +133,11 @@ async function invoiceFor(env, card) {
   if (card.invoice) return card.invoice;
   const product = PRODUCTS[card.product];
   const date = today();
-  const year = date.slice(0, 4);
-  const seqKey = `invoice-seq:${year}`;
+  const seqKey = 'invoice-seq:giftcard';
   const next = Number((await env.CARDS.get(seqKey)) ?? 0) + 1;
   await env.CARDS.put(seqKey, String(next));
   const invoice = {
-    number: `TG-${year}-${String(next).padStart(3, '0')}`,
+    number: `TG-GIFTCARD-${String(next).padStart(3, '0')}`,
     date,
     buyer: card.senderName,
     recipient: card.recipientName,

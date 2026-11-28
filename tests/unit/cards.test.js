@@ -236,14 +236,13 @@ describe('invoice and card emails', () => {
     const res = await send(env, 'for-my-jini', { invoice: true, card: true, qrPng: 'iVBORw0KGgo=' });
     expect(res.status).toBe(200);
     const body = await res.json();
-    const year = new Date().getFullYear();
-    expect(body.invoice).toBe(`TG-${year}-001`);
+    expect(body.invoice).toBe('TG-GIFTCARD-001');
 
     const { secret, messages } = posted[0];
     expect(secret).toBe('s3cret');
     const [invoice, card] = messages;
     expect(invoice).toMatchObject({ kind: 'invoice', to: 'duc@example.com' });
-    expect(invoice.pdf.name).toBe(`Tango-Garden-Invoice-TG-${year}-001.pdf`);
+    expect(invoice.pdf.name).toBe('Tango-Garden-Invoice-TG-GIFTCARD-001.pdf');
     expect(invoice.pdf.html).toContain('§ 19 UStG');
     expect(invoice.pdf.html).toContain('Domagkstraße 6');
     expect(invoice.pdf.html).toContain('€40.00');
@@ -254,7 +253,7 @@ describe('invoice and card emails', () => {
 
     // The invoice is kept on its own, and survives deleting the card.
     await call(env, '/gardeners-area/api/cards/for-my-jini', { method: 'DELETE', headers: { origin: 'https://tangogarden.de' } });
-    expect(env.CARDS.store.has(`invoice:TG-${year}-001`)).toBe(true);
+    expect(env.CARDS.store.has('invoice:TG-GIFTCARD-001')).toBe(true);
     vi.unstubAllGlobals();
   });
 
