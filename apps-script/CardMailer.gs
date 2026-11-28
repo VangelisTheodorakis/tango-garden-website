@@ -3,7 +3,8 @@
  *
  * A small web endpoint that sends the emails of the card editor
  * (/gardeners-area/cards): the invoice to the buyer, with a PDF made here from
- * the invoice page, and the card email to the recipient, with the QR code.
+ * the invoice page, and the card email to the recipient, with the QR code
+ * shown in the body (inline image cid:qr) and attached.
  * The tango-garden-gardeners Worker renders everything
  * (src/lib/card-emails.js) and POSTs it here; this script only sends, from the
  * Workspace bookings@ address, like the registration emails (Code.gs). Copies
@@ -52,9 +53,14 @@ function doPost(e) {
           Utilities.newBlob(m.pdf.html, 'text/html', 'invoice.html').getAs('application/pdf').setName(m.pdf.name)
         );
       }
+      var inlineImages = {};
+      (m.inlineImages || []).forEach(function (img) {
+        inlineImages[img.cid] = Utilities.newBlob(Utilities.base64Decode(img.base64), img.mimeType, img.name);
+      });
       GmailApp.sendEmail(m.to, m.subject, plainText_(m.kind), {
         htmlBody: m.html,
         attachments: attachments,
+        inlineImages: inlineImages,
         name: 'Tango Garden',
         from: FROM,
         replyTo: REPLY_TO,

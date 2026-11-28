@@ -250,6 +250,10 @@ describe('invoice and card emails', () => {
     expect(card).toMatchObject({ kind: 'card', to: 'jini@example.com', subject: 'Duc sent you a little tango card' });
     expect(card.html).toContain('https://tangogarden.de/card/for-my-jini');
     expect(card.attachments[0]).toMatchObject({ name: 'qr-for-my-jini.png', mimeType: 'image/png' });
+    expect(card.inlineImages[0]).toMatchObject({ cid: 'qr', mimeType: 'image/png' });
+    expect(card.html).toContain('src="cid:qr"');
+    expect(invoice.html).toContain("Jini's card is ready");
+    expect(invoice.html).toContain('16 weeks for the 4 practicas');
 
     // The invoice is kept on its own, and survives deleting the card.
     await call(env, '/gardeners-area/api/cards/for-my-jini', { method: 'DELETE', headers: { origin: 'https://tangogarden.de' } });

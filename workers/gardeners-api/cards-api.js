@@ -183,7 +183,9 @@ async function sendEmails(env, slug, input) {
     messages.push({
       kind: 'card',
       to: card.cardEmail,
-      ...cardEmail(card),
+      ...cardEmail(card, { qr: !!png }),
+      // The same PNG twice: shown in the body (cid:qr) and attached for printing.
+      inlineImages: png ? [{ cid: 'qr', name: `qr-${slug}.png`, mimeType: 'image/png', base64: png }] : [],
       attachments: png ? [{ name: `qr-${slug}.png`, mimeType: 'image/png', base64: png }] : [],
     });
   }

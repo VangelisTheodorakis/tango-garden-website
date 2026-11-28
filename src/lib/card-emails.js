@@ -9,7 +9,7 @@
  * The invoice is a simplified invoice (Kleinbetragsrechnung, § 33 UStDV: every
  * gift card is under €250) from a small business (§ 19 UStG, no VAT).
  */
-import { giftCards } from '../data/giftCards.js';
+import { YEARS_TO_START, giftCards } from '../data/giftCards.js';
 
 export const SELLER = {
   name: 'Evangelos Theodorakis',
@@ -68,6 +68,17 @@ const STYLE = `
         .cta a { display: inline-block; background: #2D5016; color: white !important; text-decoration: none; padding: 14px 28px; border-radius: 30px; font-size: 16px; font-weight: 700; }
         .info-section { background: #F5F1E8; border-radius: 8px; padding: 20px; margin-bottom: 15px; }
         .info-section p { font-size: 15px; line-height: 1.6; }
+        .info-section a { color: #2D5016; font-weight: 600; }
+        .next-steps { background: linear-gradient(135deg, #2D5016 0%, #5a8a2d 100%); color: white; border-radius: 12px; padding: 25px 20px; margin: 20px 0; }
+        .next-steps h2 { font-size: 22px; margin-bottom: 15px; }
+        .next-steps ul { list-style: none; padding: 0; margin: 0; }
+        .next-steps li { margin-bottom: 12px; padding-left: 25px; position: relative; font-size: 15px; line-height: 1.5; }
+        .next-steps li:last-child { margin-bottom: 0; }
+        .next-steps li::before { content: "✓"; position: absolute; left: 0; font-weight: bold; }
+        .next-steps a { color: #ffffff; font-weight: 600; }
+        .qr { text-align: center; margin: 4px 0 8px; }
+        .qr img { width: 180px; height: 180px; border-radius: 8px; }
+        .qr p { font-size: 13px; color: #718096; margin-top: 6px; }
         .footer { background-color: #2D5016; color: #cbd5c0; text-align: center; padding: 25px 20px; font-size: 14px; }
         .footer p { margin: 0 0 10px 0; line-height: 1.6; }
         .footer a { color: #7CAA2D; text-decoration: none; }
@@ -133,8 +144,10 @@ export function invoiceEmail(invoice) {
     title: subject,
     heading: 'Thank you for giving tango',
     body: `            <div class="welcome-message">
-                <h2>${invoice.buyer ? `Thank you, ${esc(invoice.buyer)}` : 'Thank you'}</h2>
-                <p>Your gift is ready${invoice.recipient ? ` for ${esc(invoice.recipient)}` : ''}. Your invoice is attached as a PDF.</p>
+                <h2>${invoice.buyer ? `Thank you, ${esc(invoice.buyer)}!` : 'Thank you!'}</h2>
+                <p>Giving someone a little more tango in their life is one of our favourite kinds of gift. ${
+                  invoice.recipient ? `We can't wait to welcome ${esc(invoice.recipient)} in the garden.` : "We can't wait to welcome them in the garden."
+                }</p>
             </div>
             <div class="event-details">
                 <div class="section-title">Invoice</div>
@@ -145,9 +158,37 @@ ${row('&#x1F381; Gift', esc(invoice.productName))}
 ${row('&#x1F4B6; Amount', esc(euro(invoice.amount)))}
                 </div>
             </div>
-            <div class="info-section"><p>${esc(paymentNote(invoice))}</p></div>`,
+            <div class="info-section"><p>&#x1F4CE; Your invoice is attached as a PDF${invoice.paid ? ', already marked as paid.' : `. ${esc(paymentNote(invoice))}`}</p></div>
+            <div class="next-steps">
+                <h2>What happens next</h2>
+                <ul>
+${giftSteps(invoice).map((s) => `                    <li>${s}</li>`).join('\n')}
+                </ul>
+            </div>`,
   });
   return { subject, html };
+}
+
+/** The friendly "what happens next" lines for the buyer (HTML, already escaped). */
+function giftSteps(invoice) {
+  const who = invoice.recipient ? esc(invoice.recipient) : 'they';
+  const whose = invoice.recipient ? `${esc(invoice.recipient)}'s` : 'The';
+  const gift = giftCards.find((g) => g.slug === invoice.product);
+  const steps = [];
+  if (invoice.card) {
+    const url = `${SITE}/card/${invoice.card}`;
+    steps.push(`${whose} card is ready: <a href="${esc(url)}" target="_blank" rel="noopener">${esc(url.replace('https://', ''))}</a>`);
+  }
+  if (gift) {
+    steps.push(
+      gift.kind === 'classes'
+        ? `The pass starts with ${who === 'they' ? 'their' : `${who}'s`} first class; the ${gift.visits} classes then run on ${gift.visits} Thursdays in a row.`
+        : `The pass starts with the first practica; from then on there are ${gift.weeks} weeks for the ${gift.visits} practicas.`
+    );
+  }
+  steps.push(`There's no rush: ${who === 'they' ? 'they have' : `${who} has`} up to ${YEARS_TO_START} years to come for the first time. No partner and no experience needed.`);
+  steps.push('Questions about the gift, or something to change? Just reply to this email.');
+  return steps;
 }
 
 /** The invoice itself, as a printable page for the PDF. */
@@ -206,23 +247,39 @@ ${invoice.buyer ? `<p><span class="muted">Billed to</span><br><strong>${esc(invo
 }
 
 /**
- * The email to the person the card is for. The QR code PNG is attached by the mailer.
+ * The email to the person the card is for. With `qr`, the QR code shows in
+ * the body as the inline image cid:qr; the mailer embeds and attaches the PNG.
  * @param {{ slug: string, title: string, senderName?: string, recipientName?: string }} card
+ * @param {{ qr?: boolean }} [options]
  */
-export function cardEmail(card) {
+export function cardEmail(card, { qr = false } = {}) {
   const from = (card.senderName ?? '').trim();
   const to = (card.recipientName ?? '').trim();
   const url = `${SITE}/card/${card.slug}`;
   const subject = from ? `${from} sent you a little tango card` : 'A little tango card for you';
+  const sender = from ? esc(from) : 'Someone who cares about you';
   const html = shell({
     title: subject,
     heading: 'A little tango for you',
     body: `            <div class="welcome-message">
                 <h2>${to ? `Dear ${esc(to)},` : 'Hello,'}</h2>
-                <p>${from ? `${esc(from)} has` : 'Someone has'} something small for you: a card from Tango Garden.</p>
+                <p>${sender} has sent you a little card from Tango Garden, with a few words written just for you.</p>
             </div>
             <div class="cta"><a href="${esc(url)}" target="_blank" rel="noopener">Open your card</a></div>
-            <div class="info-section"><p>The card's QR code is attached, in case you'd like to print it.</p></div>`,
+${
+  qr
+    ? `            <div class="qr"><img src="cid:qr" alt="QR code for your card" width="180" height="180"><p>Or scan this with your phone.</p></div>\n`
+    : ''
+}            <div class="next-steps">
+                <h2>A few things to know</h2>
+                <ul>
+                    <li>Open it when you have a quiet moment: it's made to be read slowly.</li>
+                    <li>Tap the card to turn it over, and tap again to close it.</li>
+                    <li>If there's a gift inside, the button under the card shows you what comes next.</li>
+                    <li>${qr ? 'The QR code is attached too, if you\'d like to print it.' : 'You can come back to the card any time with the button above.'}</li>
+                </ul>
+            </div>
+            <div class="info-section"><p>&#x1F33F; Tango Garden is a small, warm tango school in Cologne. We'd love to dance with you.</p></div>`,
   });
   return { subject, html };
 }
