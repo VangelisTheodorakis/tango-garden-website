@@ -139,6 +139,7 @@ function saveCard(env, card) {
       updated: card.updated,
       senderName: card.senderName || undefined,
       recipientName: card.recipientName || undefined,
+      product: card.product || undefined,
       invoice: card.invoice?.number,
       sent: card.sent,
     },

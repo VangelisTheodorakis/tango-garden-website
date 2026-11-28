@@ -36,13 +36,26 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
 
     <p class="ce-status" id="ce-status" role="status"></p>
 
+    <dialog class="ce-dialog" id="ce-done" aria-labelledby="ce-done-msg">
+      <p id="ce-done-msg"></p>
+      <p class="ce-note">Back to all cards in a few seconds.</p>
+      <form method="dialog"><button class="ce-btn ce-primary">OK</button></form>
+    </dialog>
+
     <section class="ce-panel ce-list" id="ce-list" aria-labelledby="ce-list-h">
       <div class="ce-panel-head">
         <h2 id="ce-list-h">Published cards</h2>
         <button type="button" class="ce-btn ce-primary" id="ce-new">+ New card</button>
       </div>
+      <div class="ce-table-wrap">
+        <table class="ce-table">
+          <thead>
+            <tr><th>Card</th><th>From → For</th><th>Gift</th><th>Updated</th><th>Emails</th><th><span class="ce-sr">Actions</span></th></tr>
+          </thead>
+          <tbody id="ce-cards"></tbody>
+        </table>
+      </div>
       <p class="ce-note">Deleting a card can't be undone; its link and QR code then show "This card has been opened".</p>
-      <ul id="ce-cards"></ul>
     </section>
 
     <div class="ce-grid" id="ce-editor" hidden>
@@ -114,13 +127,6 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
           </div>
         </fieldset>
 
-        <fieldset class="ce-send">
-          <legend>When publishing</legend>
-          <label class="ce-check"><input type="checkbox" id="ce-send-invoice" /> <span id="ce-send-invoice-label">Email the invoice</span></label>
-          <label class="ce-check"><input type="checkbox" id="ce-send-card" /> <span id="ce-send-card-label">Email the card</span></label>
-          <small>Sent from bookings@tangogarden.de when you publish: ticked by default once the emails are filled in. Already sent? Tick again to resend; an invoice keeps its number.</small>
-        </fieldset>
-
         <div class="ce-actions">
           <button type="submit" class="ce-btn ce-primary" id="ce-publish">Publish</button>
           <button type="button" class="ce-btn" id="ce-back">← All cards</button>
@@ -169,7 +175,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
 </BaseLayout>
 
 <script>
-  import { EMPTY_CARD, SLUG_RE, cardMarkup, cardUrl, giftLink, validateCard } from '../../../workers/gardeners-api/cards.js';
+  import { EMPTY_CARD, PRODUCTS, SLUG_RE, cardMarkup, cardUrl, giftLink, validateCard } from '../../../workers/gardeners-api/cards.js';
   import { qrSvg } from '../../lib/qr-style.js';
   import { giftCards } from '../../data/giftCards.js';
 
@@ -191,6 +197,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     updated?: string;
     senderName?: string;
     recipientName?: string;
+    product?: string;
     invoice?: string;
     sent?: { invoice?: string; card?: string };
   }[] = [];
@@ -248,42 +255,17 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     sent?: { invoice?: string; card?: string };
   };
   let loaded: Loaded = {};
-  const sendInvoice = $<HTMLInputElement>('ce-send-invoice');
-  const sendCard = $<HTMLInputElement>('ce-send-card');
 
+  // Publishing emails what hasn't gone yet: the invoice, and the card if there's a card email.
   function showOrderState() {
     const inv = $('ce-invoice');
-    inv.hidden = !loaded.invoice;
-    if (loaded.invoice) {
-      inv.textContent = `Invoice ${loaded.invoice.number} issued ${loaded.invoice.date} (€${loaded.invoice.amount}). It keeps its number and amount when resent.`;
-    }
-    // New cards: tick what can be sent. Loaded cards: tick only what hasn't gone yet.
-    const card = readForm();
-    sendInvoice.checked = !!(card.product && card.invoiceEmail && !loaded.sent?.invoice);
-    sendCard.checked = !!(card.cardEmail && !loaded.sent?.card);
-    updateSendLabels();
-  }
-
-  function updateSendLabels() {
-    const card = readForm();
-    const sent = (iso?: string) => (iso ? ` (sent ${fmt(iso)})` : '');
-    $('ce-send-invoice-label').textContent = !card.invoiceEmail
-      ? 'Email the invoice (add the invoice email above)'
-      : !card.product
-        ? `Email the invoice to ${card.invoiceEmail} (choose the gift above)`
-        : `Email the invoice to ${card.invoiceEmail}${sent(loaded.sent?.invoice)}`;
-    $('ce-send-card-label').textContent = card.cardEmail
-      ? `Email the card to ${card.cardEmail}${sent(loaded.sent?.card)}`
-      : 'Email the card (no card email: hand the card over yourself)';
-    // Becoming possible ticks the box (unless it went already); impossible unticks it.
-    for (const [box, can, done] of [
-      [sendInvoice, !!(card.invoiceEmail && card.product), loaded.sent?.invoice],
-      [sendCard, !!card.cardEmail, loaded.sent?.card],
-    ] as const) {
-      if (can && box.disabled && !done) box.checked = true;
-      box.disabled = !can;
-      if (!can) box.checked = false;
-    }
+    const sent = loaded.sent ?? {};
+    const lines = [
+      loaded.invoice && `Invoice ${loaded.invoice.number} (€${loaded.invoice.amount})${sent.invoice ? `, emailed ${fmt(sent.invoice)}` : ''}.`,
+      sent.card && `Card emailed ${fmt(sent.card)}.`,
+    ].filter(Boolean);
+    inv.hidden = !lines.length;
+    inv.textContent = lines.join(' ');
   }
 
   /** The QR code as a 1024px PNG, base64, for the card email. */
@@ -466,29 +448,37 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
 
   async function loadList() {
     const list = $('ce-cards');
+    const note = (text: string) => `<tr><td class="ce-empty" colspan="6">${esc(text)}</td></tr>`;
     if (LOCAL) {
-      list.innerHTML = '<li class="ce-empty">Publishing and the card list only work on tangogarden.de.</li>';
+      list.innerHTML = note('Publishing and the card list only work on tangogarden.de.');
       return;
     }
     try {
       published = (await api('')).cards;
       list.innerHTML = published.length
         ? published
-            .map(
-              (c) => `<li>
-                <div><strong>${esc(c.title ?? c.slug)}</strong>
-                ${c.senderName || c.recipientName ? `<span>${esc(c.senderName || '?')} → ${esc(c.recipientName || '?')}</span>` : ''}
-                <a href="/card/${esc(c.slug)}" target="_blank" rel="noopener">/card/${esc(c.slug)}</a>
-                <small>${esc(fmt(c.updated))}${c.invoice ? ` · invoice ${esc(c.invoice)}` : ''}${c.sent?.invoice ? ' · invoice sent' : ''}${c.sent?.card ? ' · card sent' : ''}</small></div>
-                <div class="ce-row-actions">
-                  <button type="button" class="ce-btn" data-edit="${esc(c.slug)}">Edit</button>
-                  <button type="button" class="ce-btn ce-danger" data-delete="${esc(c.slug)}">Delete</button>
-                </div></li>`
-            )
+            .map((c) => {
+              const gift = c.product ? PRODUCTS[c.product as keyof typeof PRODUCTS]?.name ?? c.product : '';
+              const emails = [
+                c.sent?.invoice ? `Invoice ${esc(c.invoice ?? '')} sent` : '',
+                c.sent?.card ? 'Card sent' : '',
+              ].filter(Boolean);
+              return `<tr>
+                <td><strong>${esc(c.title ?? c.slug)}</strong><a href="/card/${esc(c.slug)}" target="_blank" rel="noopener">/card/${esc(c.slug)}</a></td>
+                <td>${c.senderName || c.recipientName ? `${esc(c.senderName || '?')} → ${esc(c.recipientName || '?')}` : '—'}</td>
+                <td>${esc(gift) || '—'}</td>
+                <td class="ce-nowrap">${esc(fmt(c.updated))}</td>
+                <td>${emails.length ? emails.map((e) => `<span class="ce-tag">${e}</span>`).join(' ') : '—'}</td>
+                <td class="ce-row-actions">
+                  <a class="ce-btn ce-small" href="/card/${esc(c.slug)}" target="_blank" rel="noopener">Preview</a>
+                  <button type="button" class="ce-btn ce-small" data-edit="${esc(c.slug)}">Edit</button>
+                  <button type="button" class="ce-btn ce-small ce-danger" data-delete="${esc(c.slug)}">Delete</button>
+                </td></tr>`;
+            })
             .join('')
-        : '<li class="ce-empty">No cards yet.</li>';
+        : note('No cards yet. Make the first one with "+ New card".');
     } catch (err) {
-      list.innerHTML = `<li class="ce-empty">${esc((err as Error).message)}</li>`;
+      list.innerHTML = note((err as Error).message);
     }
   }
 
@@ -526,14 +516,15 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     if (card.slug !== editing && published.some((p) => p.slug === card.slug)) {
       if (!confirm(`/card/${card.slug} already exists. Replace that card?`)) return;
     }
-    const wantInvoice = sendInvoice.checked;
-    const wantCard = sendCard.checked;
     const link = `<a href="/card/${esc(card.slug)}" target="_blank" rel="noopener">${esc(cardUrl(card.slug))}</a>`;
     try {
       const saved = await api(`/${card.slug}`, { method: 'PUT', body: JSON.stringify(card) });
       editing = card.slug;
       loaded = saved.card;
-      say(`Published: ${link}`, 'ok', true);
+      let message = `Published: ${link}.`;
+      say(message, 'ok', true);
+      const wantInvoice = !loaded.sent?.invoice;
+      const wantCard = !!card.cardEmail && !loaded.sent?.card;
       if (wantInvoice || wantCard) {
         say(`Published: ${link}. Sending the emails…`, 'ok', true);
         const res = await api(`/${card.slug}/send`, {
@@ -547,15 +538,29 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
         });
         loaded = res.card;
         const what = res.sent.map((k: string) => (k === 'invoice' ? `invoice ${res.invoice}` : 'card email')).join(' and ');
-        say(`Published: ${link}. Sent the ${esc(what)}.`, 'ok', true);
+        message = `Published: ${link}. Sent the ${esc(what)}.`;
       }
       delete form.dataset.dirty;
       showOrderState();
+      showPublished(message);
     } catch (err) {
       say(`${(err as Error).message}`, 'error');
     } finally {
       loadList();
     }
+  });
+
+  // After publishing: the result in a popup, then back to the list.
+  const doneDialog = $<HTMLDialogElement>('ce-done');
+  let doneTimer = 0;
+  function showPublished(message: string) {
+    $('ce-done-msg').innerHTML = message;
+    doneDialog.showModal();
+    doneTimer = window.setTimeout(() => doneDialog.close(), 5000);
+  }
+  doneDialog.addEventListener('close', () => {
+    clearTimeout(doneTimer);
+    showList();
   });
 
   // ---- Two views: the list of cards first, the editor for a new or edited card ----
@@ -595,8 +600,9 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     const time = next.time.split('–')[0].trim();
     return gift.kind === 'classes' ? `${day} · Tango Garden` : `${day} · ${time} · Tango Garden`;
   }
-  form.elements.namedItem('product')!.addEventListener('change', async (e) => {
-    const line = await defaultFooter((e.target as HTMLSelectElement).value).catch(() => '');
+  const productSelect = form.elements.namedItem('product') as HTMLSelectElement;
+  productSelect.addEventListener('change', async () => {
+    const line = await defaultFooter(productSelect.value).catch(() => '');
     if (!line || (footerInput.value && footerInput.value !== autoFooter)) return;
     footerInput.value = autoFooter = line;
     footerInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -625,8 +631,6 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
   });
   form.addEventListener('input', render);
   form.addEventListener('input', () => (form.dataset.dirty = '1'));
-  form.addEventListener('input', updateSendLabels);
-  form.addEventListener('change', updateSendLabels);
 
   document.querySelectorAll<HTMLButtonElement>('.ce-toggle button').forEach((b) =>
     b.addEventListener('click', () => {
@@ -689,6 +693,26 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
   .ce-warn {
     color: #a33a1c;
     font-weight: 600;
+  }
+  .ce-dialog {
+    margin: auto;
+    max-width: min(440px, calc(100vw - 32px));
+    border: 1px solid #e2dcc0;
+    border-radius: 14px;
+    padding: 22px 22px 18px;
+    background: #fffdf6;
+    color: var(--text);
+    text-align: center;
+  }
+  .ce-dialog::backdrop {
+    background: rgba(30, 36, 14, 0.45);
+  }
+  .ce-dialog p {
+    margin: 0 0 12px;
+    overflow-wrap: anywhere;
+  }
+  .ce-dialog form {
+    margin: 6px 0 0;
   }
   .ce-grid[hidden],
   .ce-list[hidden] {
@@ -818,12 +842,6 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     font-size: 0.9rem;
     font-weight: 600;
   }
-  .ce-send {
-    background: #fbf9ef;
-    border: 1px solid #e2dcc0 !important;
-    border-radius: 12px;
-    padding: 12px 14px 6px !important;
-  }
   .ce-radio {
     display: flex;
     align-items: center;
@@ -930,28 +948,89 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     margin: 0 0 10px;
     overflow-wrap: anywhere;
   }
-  .ce-list ul {
-    list-style: none;
-    margin-top: 10px;
+  /* The rows are written by the script, so their rules are :global (Astro scopes the rest). */
+  .ce-table-wrap {
+    position: relative;
+    overflow-x: auto;
+    margin: 10px -4px 8px;
   }
-  .ce-list li {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 0;
-    border-top: 1px solid #e2dcc0;
+  .ce-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92rem;
   }
-  .ce-list li > div:first-child {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    overflow-wrap: anywhere;
+  .ce-table th {
+    text-align: left;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #6b6b5a;
+    font-weight: 600;
+    padding: 8px 10px;
+    border-bottom: 1.5px solid #d8d0b0;
+    white-space: nowrap;
   }
-  .ce-row-actions {
-    display: flex;
-    gap: 8px;
+  .ce-table :global(td) {
+    padding: 10px;
+    border-bottom: 1px solid #e8e2c8;
+    vertical-align: middle;
+  }
+  .ce-table :global(tbody tr:hover) {
+    background: #f5f1e1;
+  }
+  .ce-table :global(td strong) {
+    display: block;
+  }
+  .ce-table :global(td a:not(.ce-btn)) {
+    font-size: 0.82rem;
+    color: #6b6b5a;
+  }
+  .ce-table :global(.ce-nowrap) {
+    white-space: nowrap;
+  }
+  .ce-table :global(.ce-empty) {
+    color: #6b6b5a;
+    text-align: center;
+    padding: 18px 10px;
+  }
+  .ce-table :global(.ce-tag) {
+    display: inline-block;
+    font-size: 0.78rem;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: #e6ecd2;
+    color: var(--green);
+    white-space: nowrap;
+    margin: 1px 0;
+  }
+  .ce-table :global(.ce-row-actions) {
+    white-space: nowrap;
+    text-align: right;
+  }
+  .ce-table :global(.ce-btn) {
+    font: inherit;
+    font-weight: 600;
+    font-size: 0.84rem;
+    padding: 5px 12px;
+    margin-left: 4px;
+    border: 1.5px solid var(--green);
+    border-radius: 30px;
+    background: #fdfcf7;
+    color: var(--green);
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+  }
+  .ce-table :global(.ce-btn.ce-danger) {
+    border-color: #a33a1c;
+    color: #a33a1c;
+  }
+  .ce-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
   /* Off-screen copies at the real phone and desktop widths, to check the fit. */
   .ce-measure {

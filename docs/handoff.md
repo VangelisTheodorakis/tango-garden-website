@@ -206,7 +206,7 @@ count can't be undone (see open items).
   recipient. Templates: `src/lib/card-emails.js` (same look as the registration email).
 - **Invoices:** simplified invoice (Kleinbetragsrechnung, § 33 UStDV; all gift cards are under
   €250) with the § 19 UStG note, numbered `TG-GIFTCARD-001`, `002`… (one running count, not reset per year). Each is also stored on its own
-  in KV (`invoice:<number>`) and survives deleting the card; resending keeps number and amount.
+  in KV (`invoice:<number>`) and survives deleting the card; publishing emails the invoice and the card once (each only if not sent yet), with no resend from the editor.
   The PDFs sent are in bookings@'s Sent folder. Have the accountant confirm the format once.
   Test sends: an invoice to an address in `TEST_EMAILS` (wrangler.toml `[vars]`) is always
   `TG-GIFTCARD-123` and nothing of it is stored, so the real count is untouched.
