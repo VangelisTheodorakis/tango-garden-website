@@ -214,7 +214,7 @@ async function sendEmails(env, slug, input) {
     messages.push({
       kind: 'card',
       to: card.cardEmail,
-      ...cardEmail(card, { qr: !!png, front: !!front }),
+      ...cardEmail(card, { qr: !!png, front: !!front, version: Date.now().toString(36) }),
       attachments: png ? [{ name: `qr-${slug}.png`, mimeType: 'image/png', base64: png }] : [],
     });
   }

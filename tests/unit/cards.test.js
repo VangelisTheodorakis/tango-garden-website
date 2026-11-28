@@ -250,15 +250,16 @@ describe('invoice and card emails', () => {
     expect(card).toMatchObject({ kind: 'card', to: 'jini@example.com', subject: 'Duc sent you a little tango card' });
     expect(card.html).toContain('https://tangogarden.de/card/for-my-jini');
     expect(card.attachments[0]).toMatchObject({ name: 'qr-for-my-jini.png', mimeType: 'image/png' });
-    expect(card.html).toContain('src="https://tangogarden.de/card/for-my-jini/qr.png"');
-    expect(card.html).toContain('src="https://tangogarden.de/card/for-my-jini/front.png"');
+    // A new address per send (?v=…), so Gmail's image cache never shows an older image.
+    expect(card.html).toMatch(/src="https:\/\/tangogarden\.de\/card\/for-my-jini\/qr\.png\?v=[a-z0-9]+"/);
+    expect(card.html).toMatch(/src="https:\/\/tangogarden\.de\/card\/for-my-jini\/front\.png\?v=[a-z0-9]+"/);
     expect(card.html).not.toContain('Is there a gift');
     expect(invoice.html).toContain("Jini's card is ready");
     expect(invoice.html).toContain('16 weeks for the 4 practicas');
 
     // The QR image the email shows is served from the site.
     expect((await call(env, '/card/for-my-jini/front.png')).status).toBe(200);
-    const qr = await call(env, '/card/for-my-jini/qr.png');
+    const qr = await call(env, '/card/for-my-jini/qr.png?v=abc');
     expect(qr.status).toBe(200);
     expect(qr.headers.get('content-type')).toBe('image/png');
     expect(new Uint8Array(await qr.arrayBuffer()).slice(0, 4)).toEqual(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));

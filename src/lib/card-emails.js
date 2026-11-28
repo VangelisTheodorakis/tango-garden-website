@@ -254,9 +254,11 @@ ${invoice.buyer ? `<p><span class="muted">Billed to</span><br><strong>${esc(invo
  * code (/card/<slug>/qr.png), which the mailer also attaches. The Worker
  * stores both images, drawn by the editor, when it sends.
  * @param {{ slug: string, title: string, senderName?: string, recipientName?: string }} card
- * @param {{ qr?: boolean, front?: boolean }} [options]
+ * @param {{ qr?: boolean, front?: boolean, version?: string }} [options] version: changes on every
+ *   send, so mail clients (Gmail caches images by address) never show an older image
  */
-export function cardEmail(card, { qr = false, front = false } = {}) {
+export function cardEmail(card, { qr = false, front = false, version = '' } = {}) {
+  const v = version ? '?v=' + encodeURIComponent(version) : '';
   const from = (card.senderName ?? '').trim();
   const to = (card.recipientName ?? '').trim();
   const url = `${SITE}/card/${card.slug}`;
@@ -271,11 +273,11 @@ export function cardEmail(card, { qr = false, front = false } = {}) {
             </div>
 ${
   front
-    ? `            <div class="card-front"><a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}/front.png" alt="${esc(card.title)}: tap to open your card" width="400" height="259"></a></div>\n`
+    ? `            <div class="card-front"><a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}/front.png${v}" alt="${esc(card.title)}: tap to open your card" width="400" height="259"></a></div>\n`
     : `            <div class="cta"><a href="${esc(url)}" target="_blank" rel="noopener">Open your card</a></div>\n`
 }${
   qr
-    ? `            <div class="qr"><p>Or scan it with your phone.</p><img src="${esc(url)}/qr.png" alt="QR code for your card" width="180" height="180"></div>\n`
+    ? `            <div class="qr"><p>Or scan it with your phone.</p><img src="${esc(url)}/qr.png${v}" alt="QR code for your card" width="180" height="180"></div>\n`
     : ''
 }            <div class="next-steps">
                 <h2>A few things to know</h2>
