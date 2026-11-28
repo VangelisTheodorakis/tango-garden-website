@@ -208,6 +208,8 @@ count can't be undone (see open items).
   €250) with the § 19 UStG note, numbered `TG-GIFTCARD-001`, `002`… (one running count, not reset per year). Each is also stored on its own
   in KV (`invoice:<number>`) and survives deleting the card; resending keeps number and amount.
   The PDFs sent are in bookings@'s Sent folder. Have the accountant confirm the format once.
+  Test sends: an invoice to an address in `TEST_EMAILS` (wrangler.toml `[vars]`) is always
+  `TG-GIFTCARD-123` and nothing of it is stored, so the real count is untouched.
 - **Sending:** `apps-script/CardMailer.gs`, a standalone Apps Script web app run as the account
   that sends as bookings@ (like the registration emails, no new email provider). Setup steps are at
   the top of that file; then `wrangler secret put CARD_MAIL_URL` and `CARD_MAIL_SECRET` on the

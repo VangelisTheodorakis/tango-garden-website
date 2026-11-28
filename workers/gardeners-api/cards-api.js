@@ -157,14 +157,28 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin'
  */
 async function invoiceFor(env, card) {
   if (card.invoice) return card.invoice;
-  const product = PRODUCTS[card.product];
-  const date = today();
   const seqKey = 'invoice-seq:giftcard';
   const next = Number((await env.CARDS.get(seqKey)) ?? 0) + 1;
   await env.CARDS.put(seqKey, String(next));
-  const invoice = {
-    number: `TG-GIFTCARD-${String(next).padStart(3, '0')}`,
-    date,
+  const invoice = newInvoice(card, `TG-GIFTCARD-${String(next).padStart(3, '0')}`);
+  await env.CARDS.put(`invoice:${invoice.number}`, JSON.stringify(invoice));
+  return invoice;
+}
+
+/** An invoice to one of TEST_EMAILS (wrangler.toml) is a test: always TG-GIFTCARD-123, never stored. */
+const TEST_INVOICE = 'TG-GIFTCARD-123';
+const isTestEmail = (env, email) =>
+  String(env.TEST_EMAILS ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(String(email).toLowerCase());
+
+function newInvoice(card, number) {
+  const product = PRODUCTS[card.product];
+  return {
+    number,
+    date: today(),
     buyer: card.senderName,
     recipient: card.recipientName,
     product: card.product,
@@ -174,8 +188,6 @@ async function invoiceFor(env, card) {
     email: card.invoiceEmail,
     card: card.slug,
   };
-  await env.CARDS.put(`invoice:${invoice.number}`, JSON.stringify(invoice));
-  return invoice;
 }
 
 /**
@@ -191,16 +203,20 @@ async function sendEmails(env, slug, input) {
   if (!card) return json({ error: 'Publish the card first.' }, 404);
 
   const messages = [];
+  let issued = null;
   if (input.invoice) {
     if (!card.product) return json({ error: 'Choose the gift for the invoice first.' }, 400);
     if (!card.invoiceEmail) return json({ error: 'Add the email address for the invoice first.' }, 400);
-    card.invoice = await invoiceFor(env, card);
-    const mail = invoiceEmail(card.invoice);
+    // A test invoice stays off the card too, so a later real send gets a real number.
+    const invoice = isTestEmail(env, card.invoiceEmail)
+      ? newInvoice(card, TEST_INVOICE)
+      : (card.invoice = await invoiceFor(env, card));
+    issued = invoice.number;
     messages.push({
       kind: 'invoice',
       to: card.invoiceEmail,
-      ...mail,
-      pdf: { name: `Tango-Garden-Invoice-${card.invoice.number}.pdf`, html: invoiceDocument(card.invoice) },
+      ...invoiceEmail(invoice),
+      pdf: { name: `Tango-Garden-Invoice-${invoice.number}.pdf`, html: invoiceDocument(invoice) },
     });
   }
   if (input.card) {
@@ -238,5 +254,5 @@ async function sendEmails(env, slug, input) {
   card.sent = { ...(card.sent ?? {}) };
   for (const m of messages) card.sent[m.kind] = now;
   await saveCard(env, card);
-  return json({ sent: messages.map((m) => m.kind), invoice: card.invoice?.number ?? null, card });
+  return json({ sent: messages.map((m) => m.kind), invoice: issued ?? card.invoice?.number ?? null, card });
 }

@@ -35,6 +35,9 @@ GA_PROPERTY_ID = "550087499"
 ACCESS_TEAM_DOMAIN = "tangogarden.cloudflareaccess.com"
 # Search Console property the "What people searched for" section reads.
 GSC_SITE = "sc-domain:tangogarden.de"
+# Card test sends: an invoice to one of these addresses is a test. It gets the
+# number TG-GIFTCARD-123 and is never stored, so the real count is untouched.
+TEST_EMAILS = "van.theodorakis@gmail.com,yovanna.hhr@gmail.com"
 
 # One block per course. Change `from` (and redeploy) when a new round opens:
 # sign-ups before it count as earlier rounds, used only to spot returning

@@ -285,6 +285,25 @@ describe('invoice and card emails', () => {
     vi.unstubAllGlobals();
   });
 
+  it('gives an invoice to a test address TG-GIFTCARD-123 and stores nothing of it', async () => {
+    const posted = [];
+    const env = mailEnv(async (url, init) => {
+      posted.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ ok: true }));
+    });
+    env.TEST_EMAILS = 'tester@example.com, other@example.com';
+    await put(env, { ...order, invoiceEmail: 'Tester@example.com' });
+    const body = await (await send(env, 'for-my-jini', { invoice: true })).json();
+    expect(body.invoice).toBe('TG-GIFTCARD-123');
+    expect(posted[0].messages[0].pdf.name).toBe('Tango-Garden-Invoice-TG-GIFTCARD-123.pdf');
+    expect([...env.CARDS.store.keys()].filter((k) => k.startsWith('invoice'))).toEqual([]);
+    expect((await env.CARDS.get('card:for-my-jini', 'json')).invoice).toBeUndefined();
+    // A real address afterwards still starts the count at 001.
+    await put(env, order);
+    expect((await (await send(env, 'for-my-jini', { invoice: true })).json()).invoice).toBe('TG-GIFTCARD-001');
+    vi.unstubAllGlobals();
+  });
+
   it('keeps a used invoice number even when the mailer fails', async () => {
     const env = mailEnv(async () => new Response(JSON.stringify({ ok: false, error: 'quota' })));
     await put(env, order);
