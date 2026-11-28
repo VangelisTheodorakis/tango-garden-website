@@ -144,7 +144,12 @@ describe('cards Worker', () => {
     expect(del.status).toBe(200);
     const gone = await call(env, '/card/for-my-jini');
     expect(gone.status).toBe(404);
-    expect(await gone.text()).toContain('This card has been opened');
+    const text = await gone.text();
+    expect(text).toContain('This card has been opened');
+    // A way to tell us if the card went too early, naming the card.
+    expect(text).toContain("Think something's wrong with your card? Let us know.");
+    expect(text).toContain('https://wa.me/491602368723?text=');
+    expect(text).toContain(encodeURIComponent('tangogarden.de/card/for-my-jini'));
   });
 
   it('shows the friendly page for unknown and malformed addresses', async () => {

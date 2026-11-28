@@ -51,7 +51,7 @@ async function publicCard(request, env, url) {
       : new Response('Not found', { status: 404, headers: { 'x-robots-tag': 'noindex' } });
   }
   const card = valid && !file ? await env.CARDS.get(key(slug), 'json') : null;
-  return card ? html(cardPage(card), 200) : html(gonePage(), 404);
+  return card ? html(cardPage(card), 200) : html(gonePage(valid ? slug : ''), 404);
 }
 
 const IMAGES = ['qr.png', 'front.png'];

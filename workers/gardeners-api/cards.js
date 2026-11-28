@@ -11,6 +11,7 @@
  */
 
 import { PRODUCTS } from '../../src/lib/card-emails.js';
+import { waLink } from '../../src/data/giftCards.js';
 
 export { PRODUCTS };
 export const SITE = 'https://tangogarden.de';
@@ -197,13 +198,22 @@ export function cardPage(card) {
 }
 
 /** What a removed (or never existing) card's link shows: printed QR codes outlive their cards. */
-export function gonePage() {
+export function gonePage(slug = '') {
+  // In case a card was deleted too early: a way to reach us, naming the card.
+  const help = waLink(
+    slug && SLUG_RE.test(slug)
+      ? `Hi! My card tangogarden.de/card/${slug} says it has been opened, but I think something's wrong.`
+      : "Hi! My Tango Garden card says it has been opened, but I think something's wrong."
+  );
   return page({
     title: 'This card has been opened',
     body: `<div class="tgc-gone">
 <h1>This card has been opened</h1>
 <p>This little card has done its job. See you on the dance floor.</p>
 <p><a class="tgc-details" href="/">Visit Tango Garden</a></p>
+<hr class="tgc-gone-line" />
+<p class="tgc-help">Think something's wrong with your card? Let us know.</p>
+<p><a class="tgc-details tgc-help-link" href="${escapeHtml(help)}" target="_blank" rel="noopener">💬 Message us on WhatsApp</a></p>
 </div>`,
   });
 }

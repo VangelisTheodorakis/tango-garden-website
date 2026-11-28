@@ -80,6 +80,24 @@
 .tgc-gone p {
   line-height: 1.5;
 }
+.tgc-gone-line {
+  border: 0;
+  border-top: 1px solid #d8d0b0;
+  margin: 1.75rem 0 1.25rem;
+}
+.tgc-help {
+  font-size: 0.95rem;
+}
+.tgc-gone .tgc-help-link {
+  background: #fdfcf7;
+  color: #4e5d22;
+  border: 1.5px solid #4e5d22;
+}
+.tgc-gone .tgc-help-link:hover,
+.tgc-gone .tgc-help-link:focus-visible {
+  background: #4e5d22;
+  color: #fdfcf7;
+}
 
 /* ---- The stage and the card ---- */
 .tgc-stage {
