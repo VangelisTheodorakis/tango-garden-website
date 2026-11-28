@@ -250,14 +250,20 @@ describe('invoice and card emails', () => {
     expect(card).toMatchObject({ kind: 'card', to: 'jini@example.com', subject: 'Duc sent you a little tango card' });
     expect(card.html).toContain('https://tangogarden.de/card/for-my-jini');
     expect(card.attachments[0]).toMatchObject({ name: 'qr-for-my-jini.png', mimeType: 'image/png' });
-    expect(card.inlineImages[0]).toMatchObject({ cid: 'qr', mimeType: 'image/png' });
-    expect(card.html).toContain('src="cid:qr"');
+    expect(card.html).toContain('src="https://tangogarden.de/card/for-my-jini/qr.png"');
     expect(invoice.html).toContain("Jini's card is ready");
     expect(invoice.html).toContain('16 weeks for the 4 practicas');
 
-    // The invoice is kept on its own, and survives deleting the card.
+    // The QR image the email shows is served from the site.
+    const qr = await call(env, '/card/for-my-jini/qr.png');
+    expect(qr.status).toBe(200);
+    expect(qr.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await qr.arrayBuffer()).slice(0, 4)).toEqual(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+
+    // The invoice is kept on its own, and survives deleting the card; the QR image goes with the card.
     await call(env, '/gardeners-area/api/cards/for-my-jini', { method: 'DELETE', headers: { origin: 'https://tangogarden.de' } });
     expect(env.CARDS.store.has('invoice:TG-GIFTCARD-001')).toBe(true);
+    expect((await call(env, '/card/for-my-jini/qr.png')).status).toBe(404);
     vi.unstubAllGlobals();
   });
 

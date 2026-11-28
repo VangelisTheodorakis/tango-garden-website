@@ -247,8 +247,9 @@ ${invoice.buyer ? `<p><span class="muted">Billed to</span><br><strong>${esc(invo
 }
 
 /**
- * The email to the person the card is for. With `qr`, the QR code shows in
- * the body as the inline image cid:qr; the mailer embeds and attaches the PNG.
+ * The email to the person the card is for. With `qr`, the body shows the QR
+ * code from /card/<slug>/qr.png (stored by the Worker when it sends), and the
+ * mailer attaches the same PNG.
  * @param {{ slug: string, title: string, senderName?: string, recipientName?: string }} card
  * @param {{ qr?: boolean }} [options]
  */
@@ -268,18 +269,17 @@ export function cardEmail(card, { qr = false } = {}) {
             <div class="cta"><a href="${esc(url)}" target="_blank" rel="noopener">Open your card</a></div>
 ${
   qr
-    ? `            <div class="qr"><img src="cid:qr" alt="QR code for your card" width="180" height="180"><p>Or scan this with your phone.</p></div>\n`
+    ? `            <div class="qr"><img src="${esc(url)}/qr.png" alt="QR code for your card" width="180" height="180"><p>Or scan this with your phone.</p></div>\n`
     : ''
 }            <div class="next-steps">
                 <h2>A few things to know</h2>
                 <ul>
                     <li>Open it when you have a quiet moment: it's made to be read slowly.</li>
                     <li>Tap the card to turn it over, and tap again to close it.</li>
-                    <li>If there's a gift inside, the button under the card shows you what comes next.</li>
+                    <li>Is there a gift? The button under the card shows the way.</li>
                     <li>${qr ? 'The QR code is attached too, if you\'d like to print it.' : 'You can come back to the card any time with the button above.'}</li>
                 </ul>
-            </div>
-            <div class="info-section"><p>&#x1F33F; Tango Garden is a small, warm tango school in Cologne. We'd love to dance with you.</p></div>`,
+            </div>`,
   });
   return { subject, html };
 }

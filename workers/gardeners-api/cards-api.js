@@ -38,9 +38,28 @@ const html = (body, status) => new Response(body, { status, headers: PAGE_HEADER
 
 async function publicCard(request, env, url) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return html(gonePage(), 405);
-  const slug = url.pathname.slice('/card/'.length).replace(/\/$/, '');
-  const card = SLUG_RE.test(slug) && env.CARDS ? await env.CARDS.get(key(slug), 'json') : null;
+  const [slug, file, extra] = url.pathname.slice('/card/'.length).replace(/\/$/, '').split('/');
+  const valid = SLUG_RE.test(slug ?? '') && !extra && env.CARDS;
+  // The QR code image the card email shows (stored when the card email is sent).
+  if (file === 'qr.png') {
+    const png = valid ? await env.CARDS.get(qrKey(slug), 'arrayBuffer') : null;
+    return png
+      ? new Response(png, {
+          headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=3600', 'x-robots-tag': 'noindex' },
+        })
+      : new Response('Not found', { status: 404, headers: { 'x-robots-tag': 'noindex' } });
+  }
+  const card = valid && !file ? await env.CARDS.get(key(slug), 'json') : null;
   return card ? html(cardPage(card), 200) : html(gonePage(), 404);
+}
+
+const qrKey = (slug) => `qr:${slug}`;
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
 }
 
 export async function handleCards(request, env, url) {
@@ -79,6 +98,7 @@ export async function handleCards(request, env, url) {
   if (request.method === 'DELETE') {
     // The card goes; an invoice issued for it stays (invoice:<number>), as it must be kept.
     await env.CARDS.delete(key(slug));
+    await env.CARDS.delete(qrKey(slug));
     return json({ deleted: slug });
   }
 
@@ -179,13 +199,15 @@ async function sendEmails(env, slug, input) {
   }
   if (input.card) {
     if (!card.cardEmail) return json({ error: 'Add the email address for the card first.' }, 400);
-    const png = typeof input.qrPng === 'string' && /^[A-Za-z0-9+/=]+$/.test(input.qrPng) ? input.qrPng : '';
+    const png =
+      typeof input.qrPng === 'string' && input.qrPng.length < 800_000 && /^[A-Za-z0-9+/=]+$/.test(input.qrPng) ? input.qrPng : '';
+    // Shown in the body from our own site, /card/<slug>/qr.png (an embedded
+    // cid: image didn't show in Gmail), and attached for printing.
+    if (png) await env.CARDS.put(qrKey(slug), base64ToBytes(png));
     messages.push({
       kind: 'card',
       to: card.cardEmail,
       ...cardEmail(card, { qr: !!png }),
-      // The same PNG twice: shown in the body (cid:qr) and attached for printing.
-      inlineImages: png ? [{ cid: 'qr', name: `qr-${slug}.png`, mimeType: 'image/png', base64: png }] : [],
       attachments: png ? [{ name: `qr-${slug}.png`, mimeType: 'image/png', base64: png }] : [],
     });
   }
