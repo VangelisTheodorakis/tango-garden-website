@@ -348,6 +348,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     removeBanner = true;
     showBanner();
     render();
+    say('Banner removed. Save the event to keep the change.');
   });
 
   // ---- Participants ----
@@ -896,6 +897,11 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     height: auto;
     border-radius: 8px;
     border: 1px solid #e2dcc0;
+  }
+  /* The site's img { display: block } would otherwise beat the hidden attribute
+     and leave an empty bordered slot when there is no banner. */
+  .pe-banner img[hidden] {
+    display: none;
   }
   .pe-banner > div {
     flex: 1 1 200px;
