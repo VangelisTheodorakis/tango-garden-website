@@ -43,6 +43,10 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
       <span class="pe-spinner" aria-hidden="true"></span>
       <p id="pe-dialog-msg"></p>
       <form method="dialog" class="pe-done-only"><button class="pe-btn pe-primary">OK</button></form>
+      <div class="pe-ask-only pe-dialog-actions">
+        <button type="button" class="pe-btn" id="pe-dialog-no">Cancel</button>
+        <button type="button" class="pe-btn pe-primary" id="pe-dialog-yes">OK</button>
+      </div>
     </dialog>
 
     <section class="pe-panel" id="pe-list" aria-labelledby="pe-list-h">
@@ -198,7 +202,33 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     } else if (dialog.open) dialog.close();
   }
   // A busy popup can't be closed by Escape: the result replaces it.
+  // A question in the same popup (instead of the browser's own confirm box).
+  // Yes keeps the popup open for the progress that follows; Cancel or Escape closes it.
+  let answer: ((yes: boolean) => void) | null = null;
+  function ask(text: string, yesLabel: string, danger = false): Promise<boolean> {
+    dialog.dataset.state = 'ask';
+    dialog.dataset.kind = danger ? 'danger' : 'ask';
+    $('pe-dialog-msg').textContent = text;
+    const yes = $<HTMLButtonElement>('pe-dialog-yes');
+    yes.textContent = yesLabel;
+    yes.classList.toggle('pe-danger', danger);
+    if (!dialog.open) dialog.showModal();
+    yes.focus();
+    return new Promise((resolve) => (answer = resolve));
+  }
+  function reply(yes: boolean) {
+    const resolve = answer;
+    answer = null;
+    if (!yes) dialog.close();
+    resolve?.(yes);
+  }
+  $('pe-dialog-yes').addEventListener('click', () => reply(true));
+  $('pe-dialog-no').addEventListener('click', () => reply(false));
   dialog.addEventListener('cancel', (e) => {
+    if (dialog.dataset.state === 'ask') {
+      e.preventDefault();
+      reply(false);
+    }
     if (dialog.dataset.state === 'busy') e.preventDefault();
   });
 
@@ -392,7 +422,14 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   async function draft(test: boolean) {
     const people = updateCount();
     // Only the real draft asks first: a test reaches no participant.
-    if (!test && !confirm(`Make a Gmail draft for ${people.length} participant${people.length === 1 ? '' : 's'} (BCC)? Nothing is sent.`)) return;
+    if (
+      !test &&
+      !(await ask(
+        `Make a Gmail draft for ${people.length} participant${people.length === 1 ? '' : 's'} (BCC)? Nothing is sent until you send it from Gmail.`,
+        `Create draft for ${people.length}`
+      ))
+    )
+      return;
     const buttons = [$<HTMLButtonElement>('pe-test'), $<HTMLButtonElement>('pe-draft')];
     buttons.forEach((b) => (b.disabled = true));
     say(test ? 'Saving and making the test draft…' : 'Saving and making the draft…', 'busy');
@@ -488,7 +525,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
         openEditor({ ...event, checklist: (event.checklist ?? []).join('\n') });
         return;
       }
-      if (!confirm(`Delete "${btn.dataset.title}"? Its calendar file and banner stop working, also in emails already sent.`)) return;
+      if (!(await ask(`Delete "${btn.dataset.title}"? Its calendar file and banner stop working, also in emails already sent.`, 'Delete', true))) return;
       say('Deleting the event…', 'busy');
       await api(`/${slug}`, { method: 'DELETE' });
       say('Event deleted.', 'ok');
@@ -581,9 +618,27 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     color: #a33a1c;
     font-weight: 600;
   }
+  .pe-dialog[data-state='ask'] p {
+    font-size: 1.02rem;
+  }
+  .pe-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .pe-dialog .pe-btn.pe-primary.pe-danger {
+    background: #a33a1c;
+    border-color: #a33a1c;
+    color: #fff;
+  }
   .pe-dialog form {
     margin: 6px 0 0;
   }
+  .pe-dialog:not([data-state='ask']) .pe-ask-only,
+  .pe-dialog[data-state='ask'] .pe-done-only,
+  .pe-dialog[data-state='ask'] .pe-spinner,
   .pe-dialog[data-state='busy'] .pe-done-only,
   .pe-dialog[data-state='done'] .pe-spinner {
     display: none;
