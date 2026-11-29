@@ -17,44 +17,54 @@ const EBERTPLATZ_LINK =
 
 export const classPagesDe = {
   'enter-the-garden': {
-    metaTitle: 'Kostenlose Tango-Stunde mit ESN Köln, 13. Dezember',
+    metaTitle: 'Kostenlose Tango-Stunden in Köln',
     metaDescription:
-      'Kostenlose Tango-Argentino-Stunde für Anfänger:innen unter 30 im UniSport Köln, Sonntag 13. Dezember, mit ESN Köln und Tango Garden. Anmeldung erforderlich.',
-    heading: 'Kostenlose Tango-Argentino-Stunde',
-    intro: 'Eine kostenlose Einführung in den Argentinischen Tango in Zusammenarbeit mit ESN Köln. Kein Partner, keine Erfahrung, kein Druck. Nur eine Stunde, um zu spüren, wie es sich anfühlt.',
-    feedLabel: 'Nächste Probestunde',
+      'Kostenlose Tango-Argentino-Stunden für Anfänger:innen in Köln, auf Englisch. Kein Partner und keine Vorkenntnisse nötig. Nächste Termine ansehen und anmelden.',
+    eyebrow: 'Enter the Garden',
+    heading: 'Kostenlose Tango-Argentino-Stunden',
+    intro: 'Kostenlose, einstündige Einführungen in den Argentinischen Tango in Köln. Kein Partner, keine Erfahrung, kein Druck. Nur eine Stunde, um zu spüren, wie es sich anfühlt.',
+    feedLabel: 'Nächste kostenlose Stunde',
     whatToExpect: [
-      'In einer Welt voller Algorithmen, endlosem Scrollen und flüchtiger Begegnungen schaffen ESN Köln und Tango Garden einen Raum für etwas Langsameres, Echteres und Menschlicheres: etwas, das wir teilen können.',
-      'ESN Köln lädt dich zu einer kostenlosen, anfänger:innenfreundlichen Tango-Argentino-Stunde auf Englisch ein, geleitet von Kristina und Vangelis von Tango Garden.',
-      'Eine einstündige, angeleitete Einführung in Verbindung, Gewichtsverlagerung und die Umarmung. Keine Performance, sondern ein Gespräch zwischen zwei Menschen.',
+      'In einer Welt voller Algorithmen, endlosem Scrollen und flüchtiger Begegnungen schaffen wir einen Raum für etwas Langsameres, Echteres und Menschlicheres: etwas, das wir teilen können.',
+      'Eine angeleitete Einführung in Verbindung, Gewichtsverlagerung und die Umarmung, mit Kristina und Vangelis. Keine Performance, sondern ein Gespräch zwischen zwei Menschen.',
       'Wir wechseln während der Stunde die Partner:innen, sodass alle mit allen tanzen. Komm allein oder zu zweit.',
       'Keine Erfahrung nötig. Kein Partner nötig. Komm einfach, wie du bist.',
-      {
-        text: 'Anmeldung: erforderlich, die Plätze sind begrenzt. Melde dich auf',
-        label: 'Rausgegangen',
-        href: 'https://rausgegangen.de/en/events/esn-koln-tango-garden-free-argentine-tango-class-0/?utm_source=tangogarden.de&utm_medium=website&utm_campaign=esn-koeln_2026-12-13',
-        after: ' an.',
-      },
+      'Jede kostenlose Stunde hat ihren eigenen Ort und ihre eigene Anmeldung: Die Termine findest du oben. Die Anmeldung ist erforderlich und die Plätze sind begrenzt.',
     ],
-    boldNote: 'Diese Sonderstunde am 13.12. mit ESN Köln ist für Menschen unter 30.',
     whatsIncluded: [],
     nextStep:
-      'Die Anmeldung ist erforderlich und die Plätze sind begrenzt. Melde dich über Rausgegangen an oder schreib uns bei Fragen auf WhatsApp.',
-    extraCta: { label: 'Auf Rausgegangen anmelden' },
-    waMessage:
-      'Hi! Ich habe die Tango-Stunde mit ESN Köln am 13. Dezember auf eurer Website gesehen und habe eine Frage.',
+      'Such dir oben einen Termin aus und melde dich über Rausgegangen an, oder schreib uns bei Fragen auf WhatsApp. Du willst danach weitermachen? Die Sprouting Sessions, unser Anfängerkurs, sind der nächste Schritt.',
+    extraCta: { label: 'Termine & Anmeldung ↓' },
+    waMessage: 'Hi! Ich habe eure kostenlosen Tango-Stunden auf der Website gesehen und habe eine Frage.',
+    // Words for the dated classes in classPages.js, by id; dates, places and links stay there.
+    events: {
+      'esn-koeln-2026-12-13': {
+        name: 'ESN Köln × Tango Garden: Kostenlose Tango-Argentino-Stunde',
+        place: 'UniSport Köln, kleine Halle',
+        note: 'Mit ESN Köln. Diese Stunde ist für Menschen unter 30.',
+      },
+      'heilandt-2026-12-19': {
+        name: 'Hugs & Mugs: Kostenlose Tango-Argentino-Stunde in der Heilandt Kaffeerösterei',
+        note: 'Beim Weihnachts-Pop-up von Heilandt, nach der Stunde gibt es eine Führung durch die Rösterei. Offen für alle.',
+      },
+    },
     galleryCaption: 'Fotos von unseren letzten kostenlosen offenen Stunden im Rheinpark, Sommer 2026',
-    table: { caption: 'Preis', rowLabels: ['ESN Köln × Tango Garden Stunde'] },
+    table: { caption: 'Preis', rowLabels: ['Kostenlose Probestunde'] },
     faq: [
       {
         key: 'Who can join?',
         q: 'Wer kann mitmachen?',
-        a: 'Die Stunde ist für Menschen unter 30. Die Anmeldung ist erforderlich und die Plätze sind begrenzt, bitte melde dich über Rausgegangen an.',
+        a: 'Alle, außer ein Termin oben sagt etwas anderes: Stunden, die wir mit Studierenden-Netzwerken machen, können für Menschen unter 30 sein. Die Anmeldung ist erforderlich und die Plätze sind begrenzt.',
+      },
+      {
+        key: 'Is the class taught in English?',
+        q: 'Wird auf Englisch unterrichtet?',
+        a: 'Ja. Alle unsere Stunden sind auf Englisch. Feedback geben wir auf Wunsch auch auf Deutsch, Griechisch oder Russisch.',
       },
       {
         key: 'Do I need any dance experience to start?',
         q: 'Brauche ich Tanzerfahrung?',
-        a: 'Überhaupt nicht. Diese Stunde ist für absolute Anfänger:innen gemacht. Wir fangen bei null an: Wie du stehst, wie du präsent bist, wie du über Berührung zuhörst.',
+        a: 'Überhaupt nicht. Die kostenlosen Stunden sind für absolute Anfänger:innen gemacht. Wir fangen bei null an: Wie du stehst, wie du präsent bist, wie du über Berührung zuhörst.',
       },
       {
         key: 'Do I need to bring a partner?',
@@ -64,20 +74,24 @@ export const classPagesDe = {
       {
         key: 'What should I wear?',
         q: 'Was soll ich anziehen?',
-        a: 'Bequeme Kleidung und Schuhe, in denen du dich gut bewegen kannst. Wir tanzen in einer Halle, saubere Hallenschuhe oder Socken passen gut.',
+        a: 'Bequeme Kleidung und Schuhe, in denen du dich gut bewegen kannst. Drinnen passen saubere Hallenschuhe oder Socken gut.',
       },
       {
-        key: 'Where exactly are you located in Cologne?',
-        q: 'Wo genau seid ihr in Köln?',
-        a: '<a href="https://maps.app.goo.gl/28yKvvXAWNpXnT9V8" target="_blank" rel="noopener">UniSport Köln</a>, kleine Halle.',
-        raw: true,
+        key: 'Where exactly are the classes?',
+        q: 'Wo finden die Stunden statt?',
+        a: 'Jede kostenlose Stunde hat ihren eigenen Ort: Adresse und Kartenlink findest du bei jedem Termin oben.',
+      },
+      {
+        key: 'What comes after the free class?',
+        q: 'Was kommt nach der kostenlosen Stunde?',
+        a: 'Wenn du weitermachen willst: Die Sprouting Sessions sind unser 12-wöchiger Anfängerkurs, ebenfalls auf Englisch, in der Thürmchenswall 21 nahe Ebertplatz.',
       },
     ],
     courseSchema: {
-      name: 'ESN Köln × Tango Garden: Kostenlose Tango-Argentino-Stunde',
+      name: 'Kostenlose Tango-Argentino-Probestunde in Köln',
       description:
-        'Kostenlose, anfänger:innenfreundliche Tango-Argentino-Stunde auf Englisch für Menschen unter 30 im UniSport Köln, mit ESN Köln und Tango Garden. Kein Partner und keine Erfahrung nötig.',
-      location: { name: 'UniSport Köln, kleine Halle' },
+        'Kostenlose, anfänger:innenfreundliche Tango-Argentino-Probestunden in Köln, auf Englisch, mit Tango Garden. Kein Partner und keine Erfahrung nötig.',
+      location: { name: 'Köln (Ort je nach Termin)' },
     },
   },
   'beginner-course': {
@@ -374,6 +388,10 @@ export function getClassPage(slug, locale = 'en') {
     ...(de.nextStep && { nextStep: de.nextStep }),
     ...(de.perkColumn && { perkColumn: de.perkColumn }),
     ...(de.extraCta && { extraCta: { ...en.extraCta, label: de.extraCta.label } }),
+    // Dated classes keep their dates, places and links; only the words change.
+    ...(en.events && {
+      events: en.events.map((e) => ({ ...e, ...(de.events?.[/** @type {keyof typeof de.events} */ (e.id)] ?? {}) })),
+    }),
     ...(de.galleryCaption && { galleryCaption: de.galleryCaption }),
     // Never the English message on a German page; without one, the page builds its own.
     waMessage: 'waMessage' in de ? de.waMessage : undefined,

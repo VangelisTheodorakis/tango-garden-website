@@ -19,37 +19,64 @@
 export const classPages = [
   {
     slug: 'enter-the-garden',
-    title: 'ESN Köln × Tango Garden: Free Argentine Tango Class',
-    metaTitle: 'Free Tango Class with ESN Köln, 13 December',
+    // Evergreen: the page is about free intro classes in general. Dated one-off
+    // classes live in `events` below and drop off by themselves once they're over,
+    // so no title or snippet ever goes stale.
+    title: 'Enter the Garden: Free Argentine Tango Classes',
+    metaTitle: 'Free Tango Classes in Cologne (Köln)',
     metaDescription:
-      'Free beginner-friendly Argentine tango class in English for under 30s, with ESN Köln and Tango Garden at UniSport Köln, Sunday 13 December. Registration required.',
-    heading: 'Free Argentine Tango Class',
-    intro: 'A free introduction to Argentine Tango in collaboration with ESN Köln. No partner, no experience, no pressure. Just an hour to see how it feels.',
+      'Free, beginner-friendly Argentine tango classes in Cologne (Köln), taught in English. No partner or experience needed. See the next dates and register.',
+    eyebrow: 'Enter the Garden',
+    heading: 'Free Argentine Tango Classes',
+    intro: 'Free one-hour introductions to Argentine tango around Cologne. No partner, no experience, no pressure. Just an hour to see how it feels.',
     feed: '/assets/data/enter-the-garden.json',
-    feedLabel: 'Next introductory class',
+    feedLabel: 'Next free class',
     whatToExpect: [
-      'In a world of algorithms, endless scrolling, and fleeting interactions, ESN Cologne and Tango Garden are creating space for something slower, more real, and more human: something we can share.',
-      'ESN Cologne invites you to a free, beginner-friendly Argentine tango class in English, taught by Kristina and Vangelis from Tango Garden.',
-      'A one-hour, guided introduction to connection, weight shifts, and the embrace, not performance, just conversation between two people.',
-      'We rotate throughout the session so everyone dances with everyone. Come solo or with a partner.',
+      'In a world of algorithms, endless scrolling, and fleeting interactions, we create space for something slower, more real, and more human: something we can share.',
+      'A guided introduction to connection, weight shifts, and the embrace, taught by Kristina and Vangelis. Not performance, just a conversation between two people.',
+      'We rotate throughout the class so everyone dances with everyone. Come solo or with a partner.',
       'No experience needed. No partner required. Just come as you are.',
+      'Every free class has its own venue and sign-up: find the dates above. Registration is required and spots are limited.',
+    ],
+    whatsIncluded: [],
+    nextStep:
+      'Pick a date above and register on Rausgegangen, or message us on WhatsApp with any questions. Want to keep going after your free class? The Sprouting Sessions beginner course is the next step.',
+    // Jumps to the dated cards; each card has its own sign-up link.
+    extraCta: { label: 'See dates & register ↓', href: '#free-classes' },
+    waMessage: 'Hi! I saw your free tango classes on your website and have a question.',
+    // One-off free classes. Each is shared with a partner who takes the sign-ups
+    // on Rausgegangen. Past dates are left out at build time and hidden in the
+    // browser, so it's safe to leave them here.
+    events: [
       {
-        text: 'Registration: required, spots are limited. Sign up on',
-        label: 'Rausgegangen',
-        href: 'https://rausgegangen.de/en/events/esn-koln-tango-garden-free-argentine-tango-class-0/?utm_source=tangogarden.de&utm_medium=website&utm_campaign=esn-koeln_2026-12-13',
-        after: '.',
+        id: 'esn-koeln-2026-12-13',
+        name: 'ESN Köln × Tango Garden: Free Argentine Tango Class',
+        date: '2026-12-13',
+        start: '17:30',
+        end: '19:00',
+        place: 'UniSport Köln, small gym',
+        addressLocality: 'Köln',
+        mapUrl: 'https://maps.app.goo.gl/28yKvvXAWNpXnT9V8',
+        note: 'With ESN Köln. This class is for people under 30.',
+        registerUrl:
+          'https://rausgegangen.de/en/events/esn-koln-tango-garden-free-argentine-tango-class-0/?utm_source=tangogarden.de&utm_medium=website&utm_campaign=esn-koeln_2026-12-13',
+      },
+      {
+        id: 'heilandt-2026-12-19',
+        name: 'Hugs & Mugs: Free Argentine Tango Class at Heilandt Coffee Roasters',
+        date: '2026-12-19',
+        start: '11:00',
+        end: '12:00',
+        place: 'Heilandt Kaffeerösterei',
+        streetAddress: 'Girlitzweg 30, Tor 5',
+        postalCode: '50829',
+        addressLocality: 'Köln',
+        note: 'At the Heilandt Christmas pop-up, with a tour of the roastery after the class. Open to everyone.',
+        registerUrl:
+          'https://rausgegangen.de/en/events/hugs-mugs-free-argentine-tango-class-heilandt-coffee-roaster-0/?utm_source=tangogarden.de&utm_medium=website&utm_campaign=heilandt_2026-12-19',
       },
     ],
-    boldNote: 'This special class on 13/12 with ESN Köln is for people under 30.',
-    whatsIncluded: [],
-    nextStep: 'Registration is required and spots are limited. Sign up on Rausgegangen, or message us on WhatsApp with any questions.',
-    // The event is shared with ESN Köln, who take the sign-ups on Rausgegangen.
-    extraCta: {
-      label: 'Register on Rausgegangen',
-      href: 'https://rausgegangen.de/en/events/esn-koln-tango-garden-free-argentine-tango-class-0/?utm_source=tangogarden.de&utm_medium=website&utm_campaign=esn-koeln_2026-12-13',
-    },
-    waMessage: 'Hi! I saw the tango class with ESN Köln on 13 December on your website and have a question.',
-    heroImage: 'esn-tango-garden-hero.webp',
+    heroImage: 'enter-the-garden-hero.webp',
     gallery: [
       '/images/enter-the-garden-rheinpark-banner.webp',
       '/images/enter-the-garden-1.webp',
@@ -62,7 +89,7 @@ export const classPages = [
       caption: 'Price',
       rows: [
         {
-          label: 'ESN Köln × Tango Garden class',
+          label: 'Free intro class',
           general: { handle: 'enter-the-garden-general-admission' },
           student: null,
           perClass: null,
@@ -74,11 +101,15 @@ export const classPages = [
     faq: [
       {
         q: 'Who can join?',
-        a: 'The class is for people under 30. Registration is required and spots are limited, so please sign up on Rausgegangen.',
+        a: 'Everyone, unless a date above says otherwise: classes we run with student networks can be for people under 30. Registration is required and spots are limited.',
+      },
+      {
+        q: 'Is the class taught in English?',
+        a: 'Yes. All our classes are taught in English. On request, we can also give feedback in German, Greek or Russian.',
       },
       {
         q: 'Do I need any dance experience to start?',
-        a: 'Not at all. This class is designed for absolute beginners. We start from scratch: how to stand, how to be present, how to listen through touch.',
+        a: 'Not at all. The free classes are designed for absolute beginners. We start from scratch: how to stand, how to be present, how to listen through touch.',
       },
       {
         q: 'Do I need to bring a partner?',
@@ -86,24 +117,25 @@ export const classPages = [
       },
       {
         q: 'What should I wear?',
-        a: 'Comfortable clothes and shoes you can move in. We dance in a gym, so clean indoor shoes or socks work well.',
+        a: 'Comfortable clothes and shoes you can move in. Indoors, clean indoor shoes or socks work well.',
       },
       {
-        q: 'Where exactly are you located in Cologne?',
-        a: '<a href="https://maps.app.goo.gl/28yKvvXAWNpXnT9V8" target="_blank" rel="noopener">UniSport Köln</a>, small gym.',
-        raw: true,
+        q: 'Where exactly are the classes?',
+        a: 'Each free class has its own venue: you’ll find the address and a map link with every date above.',
+      },
+      {
+        q: 'What comes after the free class?',
+        a: 'If you’d like to keep going, the Sprouting Sessions are our 12-week beginner course, also taught in English, at Thürmchenswall 21 near Ebertplatz.',
       },
     ],
     offerHandles: ['enter-the-garden-general-admission'],
     courseSchema: {
-      name: 'ESN Köln × Tango Garden: Free Argentine Tango Class',
+      name: 'Free Argentine Tango Intro Class in Cologne',
       description:
-        'Free beginner-friendly Argentine tango class in English for under 30s at UniSport Köln, with ESN Köln and Tango Garden. No experience or partner needed.',
-      duration: 'PT1H30M',
+        'Free, beginner-friendly Argentine tango intro classes in Cologne (Köln), taught in English by Tango Garden. No experience or partner needed.',
       location: {
-        name: 'UniSport Köln, small gym',
+        name: 'Cologne (venue varies per date)',
         addressLocality: 'Köln',
-        mapUrl: 'https://maps.app.goo.gl/28yKvvXAWNpXnT9V8',
       },
     },
   },

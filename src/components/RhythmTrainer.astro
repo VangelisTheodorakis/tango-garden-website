@@ -118,6 +118,8 @@ const tangoText = {
     practiseBody:
       'You just drilled it. Now bring it to the floor: real music, real partners, no partner needed to join.',
     practiseCta: 'See Practica times',
+    beginnerLead: 'New to tango? Our beginner course in Köln is taught in English:',
+    beginnerLink: 'the Sprouting Sessions',
     ideaTitle: 'Got an idea for an exercise?',
     ideaBody:
       "Feedback, corrections, or a pattern you'd like to see added: tell us on the contact page.",
@@ -148,6 +150,8 @@ const tangoText = {
     practiseBody:
       'Du hast es gerade geübt. Jetzt bring es auf die Tanzfläche: echte Musik, echte Menschen, und du brauchst keine:n Partner:in, um mitzumachen.',
     practiseCta: 'Practica-Termine ansehen',
+    beginnerLead: 'Neu im Tango? Unser Anfängerkurs in Köln, auf Englisch:',
+    beginnerLink: 'die Sprouting Sessions',
     ideaTitle: 'Du hast eine Idee für eine Übung?',
     ideaBody:
       'Feedback, Korrekturen oder ein Muster, das du gerne hier sehen würdest: Sag es uns auf der Kontaktseite.',
@@ -337,6 +341,9 @@ const formatTempo = (bpm: number) =>
         <div class="rhythm-next-steps-card">
           <p class="rhythm-next-steps-title">{text.practiseTitle}</p>
           <p>{text.practiseBody}</p>
+          <p class="rhythm-next-steps-beginner">
+            {text.beginnerLead} <a href={localizePath('/pages/beginner-course', locale)}>{text.beginnerLink}</a>.
+          </p>
           <a class="btn-register" href={localizePath('/pages/garden-practica', locale)}>{text.practiseCta}</a>
         </div>
         <div class="rhythm-next-steps-card">

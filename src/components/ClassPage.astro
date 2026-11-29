@@ -63,8 +63,26 @@ interface ClassPageEntry {
   gallery?: string[];
   /** Line under the gallery, e.g. where and when the photos were taken. */
   galleryCaption?: string;
-  /** A second sign-up button next to WhatsApp, for sign-ups taken on another site. */
+  /** A second sign-up button next to WhatsApp, for sign-ups taken on another site,
+   *  or a jump link (`#…`) to the dated classes on the page. */
   extraCta?: { label: string; href: string };
+  /** Dated one-off classes, shown as cards with Event markup. Past ones are left
+   *  out at build time and hidden in the browser, so the page never shows a stale date. */
+  events?: {
+    id: string;
+    name: string;
+    /** YYYY-MM-DD, local Cologne time. */
+    date: string;
+    start: string;
+    end: string;
+    place: string;
+    streetAddress?: string;
+    postalCode?: string;
+    addressLocality: string;
+    mapUrl?: string;
+    note?: string;
+    registerUrl: string;
+  }[];
   showTeachers?: boolean;
   courseSchema: {
     name: string;
@@ -100,8 +118,15 @@ const text = {
     home: 'Home',
     classes: 'Classes',
     loading: 'Loading dates…',
-    languageNote: null,
+    // Said plainly near the top of every class page: it's what sets us apart, and
+    // search and AI answers quote what a page states, not what it implies.
+    languageNote: 'Taught in English · Feedback also in German, Greek or Russian on request',
     register: 'Reserve your spot',
+    freeClasses: 'Upcoming free classes',
+    noFreeClasses: 'New dates are coming soon. Message us on WhatsApp and we’ll let you know when the next free class is on.',
+    registerOn: 'Register on Rausgegangen',
+    map: 'Map',
+    timeSuffix: '',
     seePrices: 'See course prices\u00a0↓',
     registerNote: 'No payment required to register. Pay in cash or via PayPal at your first class.',
     paymentNote: 'All prices are paid in cash or via PayPal.',
@@ -144,6 +169,11 @@ const text = {
     // Classes are taught in English; say so near the top of every German page.
     languageNote: 'Unterricht auf Englisch · Feedback auf Wunsch auch auf Deutsch, Griechisch oder Russisch',
     register: 'Platz reservieren',
+    freeClasses: 'Nächste kostenlose Stunden',
+    noFreeClasses: 'Neue Termine folgen bald. Schreib uns auf WhatsApp, dann sagen wir dir Bescheid, wann die nächste kostenlose Stunde ist.',
+    registerOn: 'Auf Rausgegangen anmelden',
+    map: 'Karte',
+    timeSuffix: ' Uhr',
     seePrices: 'Kurspreise ansehen\u00a0↓',
     registerNote:
       'Für die Anmeldung zahlst du nichts, bezahlt wird bar oder per PayPal in deiner ersten Stunde. Das Anmeldeformular ist auf Englisch.',
@@ -296,6 +326,66 @@ const breadcrumbSchema = {
   ],
 };
 
+// Dated one-off classes. Times are Cologne local time; the offset (+01:00 in
+// winter, +02:00 in summer) comes from the date, so the Event markup is exact.
+const berlinOffset = (date: string) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Berlin', timeZoneName: 'longOffset' } as Intl.DateTimeFormatOptions)
+    .formatToParts(new Date(`${date}T12:00:00Z`))
+    .find((p) => p.type === 'timeZoneName')
+    ?.value.replace('GMT', '') || '+00:00';
+const isoAt = (date: string, time: string) => `${date}T${time}:00${berlinOffset(date)}`;
+const buildTime = Date.now();
+const upcomingEvents = (data.events ?? []).filter((e) => Date.parse(isoAt(e.date, e.end)) > buildTime);
+const eventDay = (date: string) =>
+  new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'Europe/Berlin',
+  }).format(new Date(`${date}T12:00:00Z`));
+type ClassEvent = NonNullable<ClassPageEntry['events']>[number];
+const eventPlace = (e: ClassEvent) =>
+  [e.place, e.streetAddress, e.postalCode ? `${e.postalCode} ${e.addressLocality}` : null].filter(Boolean).join(', ');
+const eventMapUrl = (e: ClassEvent) =>
+  e.mapUrl ??
+  (e.streetAddress
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([e.place, e.streetAddress, e.postalCode, e.addressLocality].filter(Boolean).join(', '))}`
+    : null);
+const eventSchemas = upcomingEvents.map((e) => ({
+  '@context': 'https://schema.org',
+  '@type': 'Event',
+  name: e.name,
+  description: e.note ? `${data.intro} ${e.note}` : data.intro,
+  startDate: isoAt(e.date, e.start),
+  endDate: isoAt(e.date, e.end),
+  eventStatus: 'https://schema.org/EventScheduled',
+  eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+  inLanguage: 'en',
+  isAccessibleForFree: true,
+  ...(data.gallery?.[0] && { image: absoluteUrl(data.gallery[0]) }),
+  location: {
+    '@type': 'Place',
+    name: e.place,
+    address: {
+      '@type': 'PostalAddress',
+      ...(e.streetAddress && { streetAddress: e.streetAddress }),
+      ...(e.postalCode && { postalCode: e.postalCode }),
+      addressLocality: e.addressLocality,
+      addressCountry: 'DE',
+    },
+  },
+  offers: {
+    '@type': 'Offer',
+    price: 0,
+    priceCurrency: 'EUR',
+    availability: 'https://schema.org/InStock',
+    url: e.registerUrl,
+  },
+  organizer: { '@type': 'Organization', name: 'Tango Garden Cologne', url: 'https://tangogarden.de' },
+}));
+// A jump link to the dates is a plain in-page link, not a sign-up button.
+const extraCtaIsAnchor = data.extraCta?.href.startsWith('#') ?? false;
+
 // No street address (e.g. private classes, held wherever suits) means no map link.
 const mapQuery = [loc.streetAddress, loc.postalCode, loc.addressLocality].filter(Boolean).join(', ');
 const mapUrl =
@@ -315,6 +405,7 @@ const waLabel = text.waLabel;
   <script type="application/ld+json" set:html={JSON.stringify(courseSchema)} slot="head" />
   <script type="application/ld+json" set:html={JSON.stringify(faqSchema)} slot="head" />
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumbSchema)} slot="head" />
+  {eventSchemas.map((s) => <script type="application/ld+json" set:html={JSON.stringify(s)} slot="head" />)}
 
   <section class:list={['class-hero', data.heroImage && 'class-hero--photo']}>
     {heroImage && (
@@ -352,7 +443,11 @@ const waLabel = text.waLabel;
         </div>
       ) : data.extraCta ? (
         <div class="class-btn-row">
-          <a class="btn-register" href={data.extraCta.href} target="_blank" rel="noopener">{data.extraCta.label}</a>
+          {extraCtaIsAnchor ? (
+            <a class="btn-ghost" href={data.extraCta.href}>{data.extraCta.label}</a>
+          ) : (
+            <a class="btn-register" href={data.extraCta.href} target="_blank" rel="noopener">{data.extraCta.label}</a>
+          )}
           <a class="btn-whatsapp" href={waHref} target="_blank" rel="noopener">{waLabel}</a>
         </div>
       ) : (
@@ -366,6 +461,38 @@ const waLabel = text.waLabel;
       )}
     </div>
   </section>
+
+  {data.events && (
+    <section class="class-section class-events" id="free-classes">
+      <h2>{text.freeClasses}</h2>
+      {upcomingEvents.length > 0 && (
+        <ul class="class-events-list" role="list">
+          {upcomingEvents.map((e) => {
+            const map = eventMapUrl(e);
+            return (
+              <li class="class-event" data-end={isoAt(e.date, e.end)}>
+                <p class="class-event-date">
+                  {eventDay(e.date)} · {e.start}–{e.end}{text.timeSuffix}
+                </p>
+                <h3 class="class-event-name">{e.name}</h3>
+                <p class="class-event-place">
+                  📍 {eventPlace(e)}
+                  {map && (
+                    <Fragment>
+                      {' · '}<a href={map} target="_blank" rel="noopener">{text.map}</a>
+                    </Fragment>
+                  )}
+                </p>
+                {e.note && <p class="class-event-note">{e.note}</p>}
+                <a class="btn-register" href={e.registerUrl} target="_blank" rel="noopener" data-event={e.id}>{text.registerOn}</a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p class="class-events-empty" hidden={upcomingEvents.length > 0}>{text.noFreeClasses}</p>
+    </section>
+  )}
 
   <section class="class-section" data-read="expect">
     <h2>{text.whatToExpect}</h2>
@@ -532,7 +659,7 @@ const waLabel = text.waLabel;
         <a class="btn-register" href={data.registerUrl} target="_blank" rel="noopener">{text.register}</a>
         <a class="btn-whatsapp" href={waHref} target="_blank" rel="noopener">{waLabel}</a>
       </div>
-    ) : data.extraCta ? (
+    ) : data.extraCta && !extraCtaIsAnchor ? (
       <div class="class-btn-row">
         <a class="btn-register" href={data.extraCta.href} target="_blank" rel="noopener">{data.extraCta.label}</a>
         <a class="btn-whatsapp" href={waHref} target="_blank" rel="noopener">{waLabel}</a>
@@ -990,6 +1117,55 @@ const waLabel = text.waLabel;
   }
   /* .btn-register lives in global.css now — shared with the rhythm trainer's
      "Take it further" CTAs. */
+
+  .class-events-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 16px;
+  }
+  .class-event {
+    background: var(--cream-light);
+    border: 1px solid rgba(78, 93, 34, 0.12);
+    border-radius: 14px;
+    padding: 1.2rem 1.25rem 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    /* Long venue names and links never push the card wider than a 320px phone. */
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .class-section .class-event p {
+    margin: 0;
+    line-height: 1.6;
+  }
+  .class-section .class-event-date {
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--green);
+  }
+  .class-event-name {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.35;
+  }
+  .class-section .class-event-place,
+  .class-section .class-event-note {
+    font-size: 0.95rem;
+  }
+  .class-event-place a {
+    color: var(--green);
+    font-weight: 600;
+  }
+  .class-event .btn-register {
+    align-self: flex-start;
+    margin-top: 0.6rem;
+  }
 </style>
 
 <script>
@@ -1036,9 +1212,23 @@ const waLabel = text.waLabel;
   document.querySelectorAll<HTMLAnchorElement>('.btn-register').forEach((link) => {
     link.addEventListener('click', () => {
       const course = location.pathname.replace(/^\/de(?=\/)/, '').replace(/^\/pages\//, '').replace(/\/$/, '');
-      if (typeof window.gtag === 'function') window.gtag('event', 'register_click', { course });
+      // Dated classes on one page are told apart by their id.
+      const event_id = link.dataset.event;
+      if (typeof window.gtag === 'function') window.gtag('event', 'register_click', { course, ...(event_id && { event_id }) });
     });
   });
+
+  // Dated classes that ended since the last build: hide them, and show the
+  // "new dates coming soon" line once none are left.
+  const datedClasses = document.querySelectorAll<HTMLElement>('.class-event[data-end]');
+  if (datedClasses.length > 0) {
+    let left = 0;
+    datedClasses.forEach((item) => {
+      if (Date.parse(item.dataset.end ?? '') <= Date.now()) item.hidden = true;
+      else left++;
+    });
+    if (left === 0) document.querySelector<HTMLElement>('.class-events-empty')?.removeAttribute('hidden');
+  }
 
   // How far people read: read_<section> once per page view, when the section
   // scrolls into view (the Gardeners' Area shows it as % of page visits).

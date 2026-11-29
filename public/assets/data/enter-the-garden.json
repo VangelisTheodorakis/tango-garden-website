@@ -1,9 +1,10 @@
 {
-  "label": "Next introductory class",
+  "label": "Next free class",
   "emptyMessage": "New dates coming soon (TBA)",
-  "label_de": "Nächste Probestunde",
+  "label_de": "Nächste kostenlose Stunde",
   "emptyMessage_de": "Neue Termine folgen bald",
   "events": [
-    { "date": "2026-12-13", "time": "17:30 – 19:00" }
+    { "date": "2026-12-13", "time": "17:30 – 19:00" },
+    { "date": "2026-12-19", "time": "11:00 – 12:00" }
   ]
 }

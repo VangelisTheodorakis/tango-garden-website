@@ -1135,6 +1135,8 @@ html[lang="de"] .legal-page { hyphens: auto; overflow-wrap: break-word; }
   border-radius: var(--radius);
 }
 .rhythm-next-steps-title { font-weight: 600; color: var(--green); }
+.rhythm-next-steps-beginner { font-size: 0.92rem; margin-bottom: 0.4rem; }
+.rhythm-next-steps-beginner a { color: var(--green); font-weight: 600; }
 .rhythm-next-steps-card .btn-register,
 .rhythm-next-steps-card .btn-secondary {
   /* Pins the button to the card's bottom edge regardless of how much body
