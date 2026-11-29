@@ -39,6 +39,12 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
 
     <p class="pe-status" id="pe-status" role="status"></p>
 
+    <dialog class="pe-dialog" id="pe-dialog" aria-labelledby="pe-dialog-msg" data-state="busy">
+      <span class="pe-spinner" aria-hidden="true"></span>
+      <p id="pe-dialog-msg"></p>
+      <form method="dialog" class="pe-done-only"><button class="pe-btn pe-primary">OK</button></form>
+    </dialog>
+
     <section class="pe-panel" id="pe-list" aria-labelledby="pe-list-h">
       <div class="pe-panel-head">
         <h2 id="pe-list-h">Events</h2>
@@ -171,10 +177,23 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   let banner: { base64: string; dataUrl: string } | null = null; // a new image, not saved yet
   let removeBanner = false;
 
-  function say(text: string, kind: '' | 'ok' | 'error' = '') {
-    status.className = `pe-status${kind ? ` is-${kind}` : ''}`;
+  // Results and errors also open a popup: the status line is at the top of a
+  // long form, out of sight when the buttons at the bottom are clicked.
+  const dialog = $<HTMLDialogElement>('pe-dialog');
+  function say(text: string, kind: '' | 'ok' | 'error' | 'busy' = '') {
+    status.className = `pe-status${kind && kind !== 'busy' ? ` is-${kind}` : ''}`;
     status.textContent = text;
+    if (kind) {
+      dialog.dataset.state = kind === 'busy' ? 'busy' : 'done';
+      dialog.dataset.kind = kind;
+      $('pe-dialog-msg').textContent = text;
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) dialog.close();
   }
+  // A busy popup can't be closed by Escape: the result replaces it.
+  dialog.addEventListener('cancel', (e) => {
+    if (dialog.dataset.state === 'busy') e.preventDefault();
+  });
 
   async function api(path: string, init: RequestInit = {}) {
     const res = await fetch(`${API}${path}`, {
@@ -342,6 +361,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
       return null;
     }
     const body = { ...result.event, ...(banner ? { bannerJpeg: banner.base64 } : {}), ...(removeBanner ? { removeBanner: true } : {}) };
+    if (!quiet) say('Saving the event…', 'busy');
     try {
       const { event } = await api(`/${result.event.slug}`, { method: 'PUT', body: JSON.stringify(body) });
       saved = { ...event, checklist: event.checklist.join('\n') };
@@ -349,7 +369,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
       removeBanner = false;
       slugInput.readOnly = true;
       showBanner();
-      if (!quiet) say('Event saved. Its calendar file is live at tangogarden.de/event/' + event.slug + '.ics', 'ok');
+      if (!quiet) say(`Event saved. Its calendar file is live at tangogarden.de/event/${event.slug}.ics`, 'ok');
       return saved;
     } catch (err) {
       say(err instanceof Error ? err.message : String(err), 'error');
@@ -367,7 +387,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     if (!test && !confirm(`Make a Gmail draft for ${people.length} participant${people.length === 1 ? '' : 's'} (BCC)? Nothing is sent.`)) return;
     const buttons = [$<HTMLButtonElement>('pe-test'), $<HTMLButtonElement>('pe-draft')];
     buttons.forEach((b) => (b.disabled = true));
-    say(test ? 'Saving and making the test draft…' : 'Saving and making the draft…');
+    say(test ? 'Saving and making the test draft…' : 'Saving and making the draft…', 'busy');
     try {
       const ev = await save(true);
       if (!ev) return;
@@ -516,6 +536,54 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   .pe-count.is-error {
     color: #a33a1c;
     font-weight: 600;
+  }
+  .pe-dialog {
+    margin: auto;
+    max-width: min(440px, calc(100vw - 32px));
+    border: 1px solid #e2dcc0;
+    border-radius: 14px;
+    padding: 22px 22px 18px;
+    background: #fffdf6;
+    color: var(--text);
+    text-align: center;
+  }
+  .pe-dialog::backdrop {
+    background: rgba(30, 36, 14, 0.45);
+  }
+  .pe-dialog p {
+    margin: 0 0 12px;
+    overflow-wrap: anywhere;
+  }
+  .pe-dialog[data-kind='error'] p {
+    color: #a33a1c;
+    font-weight: 600;
+  }
+  .pe-dialog form {
+    margin: 6px 0 0;
+  }
+  .pe-dialog[data-state='busy'] .pe-done-only,
+  .pe-dialog[data-state='done'] .pe-spinner {
+    display: none;
+  }
+  .pe-spinner {
+    display: block;
+    width: 28px;
+    height: 28px;
+    margin: 0 auto 12px;
+    border: 3px solid #e2dcc0;
+    border-top-color: var(--green);
+    border-radius: 50%;
+    animation: pe-spin 0.8s linear infinite;
+  }
+  @keyframes pe-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pe-spinner {
+      animation-duration: 2.4s;
+    }
   }
   .pe-panel {
     background: #fbf9ef;

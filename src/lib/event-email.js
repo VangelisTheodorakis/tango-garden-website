@@ -105,6 +105,16 @@ const row = (icon, label, value) =>
   `<tr><td width="32%" valign="top" style="padding:8px 0;font-size:14px;color:#718096">${icon} ${label}</td>` +
   `<td valign="top" style="padding:8px 0;font-size:15px;font-weight:600;color:#2d5016">${value}</td></tr>`;
 
+/**
+ * Apps Script's GmailApp turns every character outside the Basic Multilingual
+ * Plane (emoji such as 📅) into "?". As HTML entities they arrive intact; in
+ * the subject and plain text, where entities don't work, they are left out.
+ */
+const ASTRAL = /[\u{10000}-\u{10FFFF}]/gu;
+export const entityEmoji = (s) => s.replace(ASTRAL, (c) => `&#x${c.codePointAt(0).toString(16).toUpperCase()};`);
+export const dropEmoji = (s) =>
+  s.replace(/[\u{10000}-\u{10FFFF}]️?[ \t]?/gu, '').replace(/[ \t]+$/gm, '').trim();
+
 /** Keeps short phrases together ("UniSport Köln", "Wall 1"): spaces become no-break, commas still wrap. */
 const nowrapParts = (s) => esc(s).split(', ').map((p) => p.replace(/ /g, '&nbsp;')).join(', ');
 
@@ -114,7 +124,7 @@ const nowrapParts = (s) => esc(s).split(', ').map((p) => p.replace(/ /g, '&nbsp;
  * @returns {{ subject: string, html: string, text: string }}
  */
 export function eventEmail(ev, opts = {}) {
-  const subject = ev.subject || defaultSubject(ev);
+  const subject = dropEmoji(ev.subject || defaultSubject(ev));
   const intro = ev.intro || defaultIntro(ev);
   const checklist = (ev.checklist?.length ? ev.checklist : DEFAULT_CHECKLIST).filter(Boolean);
   const bannerUrl = opts.bannerUrl ?? (ev.banner ? eventBannerUrl(ev.slug, ev.banner) : '');
@@ -276,7 +286,7 @@ ${ticks}
     .filter((l) => l !== null)
     .join('\n');
 
-  return { subject, html, text };
+  return { subject, html: entityEmoji(html), text: dropEmoji(text) };
 }
 
 const LIMITS = {
@@ -332,8 +342,8 @@ export function validateEvent(input) {
       .map((s) => String(s).trim())
       .filter(Boolean),
   };
-  if (!SLUG_RE.test(ev.slug) || ev.slug.length > 60) return { error: 'The link needs lowercase letters, numbers and dashes.' };
   if (!ev.title) return { error: 'Add the event title.' };
+  if (!SLUG_RE.test(ev.slug) || ev.slug.length > 60) return { error: 'The link needs lowercase letters, numbers and dashes.' };
   if (!utcDate(ev.date)) return { error: 'Add a valid date.' };
   if (!TIME_RE.test(ev.start) || !TIME_RE.test(ev.end)) return { error: 'Add start and end time as HH:MM.' };
   if (ev.end <= ev.start) return { error: 'The end time must be after the start time.' };

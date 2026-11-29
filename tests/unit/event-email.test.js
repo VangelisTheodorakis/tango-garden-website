@@ -88,6 +88,16 @@ describe('eventEmail', () => {
     expect(out.text).not.toContain('WhatsApp');
   });
 
+  it('sends emoji as HTML entities (GmailApp turns them into "?") and keeps them out of subject and text', () => {
+    const out = eventEmail({ ...ev, subject: 'See you 💃 soon', checklist: ['Bring snacks 🍪'] });
+    expect(out.html).toContain('&#x1F4C5; Date');
+    expect(out.html).toContain('Bring snacks &#x1F36A;');
+    expect(out.html).not.toMatch(/[\u{10000}-\u{10FFFF}]/u);
+    expect(out.subject).toBe('See you soon');
+    expect(out.text).toContain('- Bring snacks');
+    expect(out.text).not.toMatch(/[\u{10000}-\u{10FFFF}]/u);
+  });
+
   it('falls back to the default checklist', () => {
     expect(eventEmail({ ...ev, checklist: [] }).html).toContain(DEFAULT_CHECKLIST[0]);
   });
