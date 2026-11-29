@@ -50,7 +50,14 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
         <h2 id="pe-list-h">Events</h2>
         <button type="button" class="pe-btn pe-primary" id="pe-new">+ New event</button>
       </div>
-      <ul class="pe-events" id="pe-events"></ul>
+      <div class="pe-table-wrap">
+        <table class="pe-table">
+          <thead>
+            <tr><th>Event</th><th>Date</th><th>Drafts</th><th><span class="pe-sr">Actions</span></th></tr>
+          </thead>
+          <tbody id="pe-events"></tbody>
+        </table>
+      </div>
       <p class="pe-note">Delete an event only after it has taken place: its calendar file and banner in the sent email stop working.</p>
     </section>
 
@@ -384,7 +391,10 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
 
   async function draft(test: boolean) {
     const people = updateCount();
-    if (!test && !confirm(`Make a Gmail draft for ${people.length} participant${people.length === 1 ? '' : 's'} (BCC)? Nothing is sent.`)) return;
+    const question = test
+      ? 'Make a [TEST] Gmail draft to the email you signed in with (no participants)? Nothing is sent.'
+      : `Make a Gmail draft for ${people.length} participant${people.length === 1 ? '' : 's'} (BCC)? Nothing is sent.`;
+    if (!confirm(question)) return;
     const buttons = [$<HTMLButtonElement>('pe-test'), $<HTMLButtonElement>('pe-draft')];
     buttons.forEach((b) => (b.disabled = true));
     say(test ? 'Saving and making the test draft…' : 'Saving and making the draft…', 'busy');
@@ -429,51 +439,66 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     window.scrollTo(0, 0);
   }
 
+  const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
   async function loadList() {
     $('pe-list').hidden = false;
     $('pe-editor').hidden = true;
     const list = $('pe-events');
+    const note = (text: string) => `<tr><td class="pe-empty" colspan="4">${esc(text)}</td></tr>`;
     if (LOCAL) {
-      list.innerHTML = '<li class="pe-note">On localhost there is no event service: start a new event to try the form and preview.</li>';
+      list.innerHTML = note('Saving and the event list only work on tangogarden.de. "+ New event" tries the form and preview.');
       return;
     }
     try {
       const { events } = (await api('')) as { events: Listed[] };
-      list.replaceChildren(
-        ...events.map((e) => {
-          const li = document.createElement('li');
-          const drafts = (e.drafts ?? []).filter((d) => !d.test);
-          const last = drafts[drafts.length - 1];
-          li.innerHTML = `<div><strong></strong><span class="pe-note"></span></div><div class="pe-actions"><button type="button" class="pe-btn">Open</button><button type="button" class="pe-btn pe-danger">Delete</button></div>`;
-          li.querySelector('strong')!.textContent = e.title ?? e.slug;
-          li.querySelector('span')!.textContent = `${fmtDate(e.date)}${last ? ` · draft for ${last.count} made ${fmtDate(last.at.slice(0, 10))}` : ' · no draft yet'}`;
-          const [open, del] = li.querySelectorAll('button');
-          open.addEventListener('click', async () => {
-            try {
-              const { event } = await api(`/${e.slug}`);
-              openEditor({ ...event, checklist: (event.checklist ?? []).join('\n') });
-            } catch (err) {
-              say(err instanceof Error ? err.message : String(err), 'error');
-            }
-          });
-          del.addEventListener('click', async () => {
-            if (!confirm(`Delete "${e.title ?? e.slug}"? Its calendar file and banner stop working, also in emails already sent.`)) return;
-            try {
-              await api(`/${e.slug}`, { method: 'DELETE' });
-              say('Event deleted.', 'ok');
-              loadList();
-            } catch (err) {
-              say(err instanceof Error ? err.message : String(err), 'error');
-            }
-          });
-          return li;
-        })
-      );
-      if (!events.length) list.innerHTML = '<li class="pe-note">No events yet.</li>';
+      list.innerHTML = events.length
+        ? events
+            .map((e) => {
+              const drafts = e.drafts ?? [];
+              const real = drafts.filter((d) => !d.test);
+              const last = real[real.length - 1];
+              const tags = [
+                last ? `Draft for ${last.count} · ${esc(fmtDate(last.at.slice(0, 10)))}` : '',
+                drafts.some((d) => d.test) ? 'Test made' : '',
+              ].filter(Boolean);
+              const ics = `/event/${esc(e.slug)}.ics`;
+              return `<tr>
+                <td><strong>${esc(e.title ?? e.slug)}</strong><a href="${ics}" target="_blank" rel="noopener">${ics}</a></td>
+                <td class="pe-nowrap">${esc(fmtDate(e.date))}</td>
+                <td>${tags.length ? tags.map((t) => `<span class="pe-tag">${t}</span>`).join(' ') : '—'}</td>
+                <td class="pe-row-actions">
+                  <button type="button" class="pe-btn" data-edit="${esc(e.slug)}">Edit</button>
+                  <button type="button" class="pe-btn pe-danger" data-delete="${esc(e.slug)}" data-title="${esc(e.title ?? e.slug)}">Delete</button>
+                </td></tr>`;
+            })
+            .join('')
+        : note('No events yet. Make the first one with "+ New event".');
+    } catch (err) {
+      list.innerHTML = note((err as Error).message);
+    }
+  }
+
+  $('pe-events').addEventListener('click', async (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-edit], button[data-delete]');
+    if (!btn) return;
+    const slug = btn.dataset.edit ?? btn.dataset.delete!;
+    try {
+      if (btn.dataset.edit) {
+        const { event } = await api(`/${slug}`);
+        say('');
+        openEditor({ ...event, checklist: (event.checklist ?? []).join('\n') });
+        return;
+      }
+      if (!confirm(`Delete "${btn.dataset.title}"? Its calendar file and banner stop working, also in emails already sent.`)) return;
+      say('Deleting the event…', 'busy');
+      await api(`/${slug}`, { method: 'DELETE' });
+      say('Event deleted.', 'ok');
+      loadList();
     } catch (err) {
       say(err instanceof Error ? err.message : String(err), 'error');
     }
-  }
+  });
 
   $('pe-new').addEventListener('click', () => {
     say('');
@@ -604,25 +629,100 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     align-items: center;
     gap: 8px;
   }
-  .pe-events {
-    list-style: none;
-    padding: 0;
-    margin: 12px 0 0;
+  /* The rows are written by the script, so their rules are :global (Astro scopes the rest). Same look as the cards table. */
+  .pe-table-wrap {
+    position: relative;
+    overflow-x: auto;
+    margin: 10px -4px 8px;
   }
-  .pe-events li {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px 16px;
-    padding: 12px 0;
-    border-top: 1px solid #e2dcc0;
+  .pe-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92rem;
   }
-  .pe-events li > div:first-child {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    overflow-wrap: anywhere;
+  .pe-table th {
+    text-align: left;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #6b6b5a;
+    font-weight: 600;
+    padding: 8px 10px;
+    border-bottom: 1.5px solid #d8d0b0;
+    white-space: nowrap;
+  }
+  .pe-table :global(td) {
+    padding: 10px;
+    border-bottom: 1px solid #e8e2c8;
+    vertical-align: middle;
+  }
+  .pe-table :global(tbody tr:hover) {
+    background: #f5f1e1;
+  }
+  .pe-table :global(td strong) {
+    display: block;
+  }
+  .pe-table :global(td a:not(.pe-btn)) {
+    font-size: 0.82rem;
+    color: #6b6b5a;
+  }
+  .pe-table :global(.pe-nowrap) {
+    white-space: nowrap;
+  }
+  .pe-table :global(.pe-empty) {
+    color: #6b6b5a;
+    text-align: center;
+    padding: 18px 10px;
+  }
+  .pe-table :global(.pe-tag) {
+    display: inline-block;
+    font-size: 0.78rem;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: #e6ecd2;
+    color: var(--green);
+    white-space: nowrap;
+    margin: 1px 0;
+  }
+  .pe-table :global(.pe-row-actions) {
+    white-space: nowrap;
+    text-align: right;
+  }
+  .pe-table :global(.pe-btn) {
+    font: inherit;
+    font-weight: 600;
+    font-size: 0.84rem;
+    padding: 5px 12px;
+    margin-left: 4px;
+    border: 1.5px solid var(--green);
+    border-radius: 30px;
+    background: #fdfcf7;
+    color: var(--green);
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+  .pe-table :global(.pe-btn.pe-danger) {
+    border-color: #a33a1c;
+    color: #a33a1c;
+  }
+  .pe-table :global(.pe-btn:hover),
+  .pe-table :global(.pe-btn:focus-visible) {
+    background: var(--green);
+    color: #fff;
+  }
+  .pe-table :global(.pe-btn.pe-danger:hover),
+  .pe-table :global(.pe-btn.pe-danger:focus-visible) {
+    background: #a33a1c;
+    color: #fff;
+  }
+  .pe-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
   .pe-grid {
     display: grid;
