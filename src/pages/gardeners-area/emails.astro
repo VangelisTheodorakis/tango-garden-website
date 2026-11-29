@@ -391,10 +391,8 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
 
   async function draft(test: boolean) {
     const people = updateCount();
-    const question = test
-      ? 'Make a [TEST] Gmail draft to the email you signed in with (no participants)? Nothing is sent.'
-      : `Make a Gmail draft for ${people.length} participant${people.length === 1 ? '' : 's'} (BCC)? Nothing is sent.`;
-    if (!confirm(question)) return;
+    // Only the real draft asks first: a test reaches no participant.
+    if (!test && !confirm(`Make a Gmail draft for ${people.length} participant${people.length === 1 ? '' : 's'} (BCC)? Nothing is sent.`)) return;
     const buttons = [$<HTMLButtonElement>('pe-test'), $<HTMLButtonElement>('pe-draft')];
     buttons.forEach((b) => (b.disabled = true));
     say(test ? 'Saving and making the test draft…' : 'Saving and making the draft…', 'busy');
