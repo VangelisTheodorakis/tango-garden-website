@@ -92,14 +92,14 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
 
         <fieldset>
           <legend>Banner</legend>
-          <div class="pe-banner">
+          <div class="pe-banner pe-drop" id="pe-banner-drop">
             <img id="pe-banner-img" alt="" hidden />
             <div>
               <div class="pe-actions">
                 <label class="pe-btn pe-file">Choose image<input type="file" id="pe-banner-file" accept="image/*" /></label>
                 <button type="button" class="pe-btn pe-danger" id="pe-banner-remove" hidden>Remove</button>
               </div>
-              <p class="pe-note">Any image (JPEG, PNG, WebP). Made into a 1120 px wide JPEG for the email. Optional.</p>
+              <p class="pe-note">Choose or drop any image here (JPEG, PNG, WebP). Made into a 1120 px wide JPEG for the email. Optional.</p>
             </div>
           </div>
         </fieldset>
@@ -120,10 +120,10 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
           <button type="button" class="pe-btn" id="pe-back">Back to all events</button>
         </div>
 
-        <fieldset class="pe-panel pe-people" id="pe-people">
+        <fieldset class="pe-panel pe-people pe-drop" id="pe-people">
           <legend>Participants</legend>
           <label class="pe-btn pe-file">Upload sign-ups (.xlsx or .csv)<input type="file" id="pe-sheet" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" /></label>
-          <p class="pe-note">Read in this browser; only the email addresses found go on, to the Gmail draft. They are not stored.</p>
+          <p class="pe-note">Or drop the file anywhere in this box. Read in this browser; only the email addresses found go on, to the Gmail draft. They are not stored.</p>
           <label class="pe-field">
             <span>Email addresses, one per line</span>
             <textarea id="pe-recipients" rows="7" spellcheck="false" autocomplete="off" placeholder="name@example.com"></textarea>
@@ -328,11 +328,8 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     bannerRemove.hidden = !src;
   }
 
-  $<HTMLInputElement>('pe-banner-file').addEventListener('change', async (e) => {
-    const input = e.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
+  async function useBanner(file: File) {
+    if (!file.type.startsWith('image/')) return say(`${file.name} is not an image.`, 'error');
     try {
       banner = await toJpeg(file);
       removeBanner = false;
@@ -342,6 +339,12 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     } catch {
       say('That image could not be read. Try a JPEG or PNG.', 'error');
     }
+  }
+  $<HTMLInputElement>('pe-banner-file').addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) useBanner(file);
   });
   bannerRemove.addEventListener('click', () => {
     banner = null;
@@ -370,11 +373,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   }
   recipients.addEventListener('input', updateCount);
 
-  $<HTMLInputElement>('pe-sheet').addEventListener('change', async (e) => {
-    const input = e.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
+  async function useSheet(file: File) {
     try {
       const found = /\.xlsx$/i.test(file.name)
         ? extractEmails(await xlsxCells(await file.arrayBuffer()))
@@ -386,7 +385,42 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     } catch (err) {
       say(err instanceof Error ? err.message : 'That file could not be read.', 'error');
     }
+  }
+  $<HTMLInputElement>('pe-sheet').addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) useSheet(file);
   });
+
+  // ---- Drag and drop: an image onto the banner area, the sign-up file onto the participants box ----
+  function dropZone(zone: HTMLElement, use: (file: File) => void) {
+    let depth = 0; // dragenter/leave fire for every child element
+    zone.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      depth++;
+      zone.classList.add('is-over');
+    });
+    zone.addEventListener('dragover', (e) => e.preventDefault());
+    zone.addEventListener('dragleave', () => {
+      if (--depth <= 0) {
+        depth = 0;
+        zone.classList.remove('is-over');
+      }
+    });
+    zone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      depth = 0;
+      zone.classList.remove('is-over');
+      const file = e.dataTransfer?.files?.[0];
+      if (file) use(file);
+    });
+  }
+  dropZone($('pe-banner-drop'), useBanner);
+  dropZone($('pe-people'), useSheet);
+  // A file dropped next to a zone must not make the browser leave the page to open it.
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => e.preventDefault());
 
   // ---- Saving and drafts ----
   async function save(quiet = false) {
@@ -884,6 +918,16 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     .pe-trio {
       grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
     }
+  }
+  .pe-drop {
+    border-radius: 10px;
+    outline: 2px dashed transparent;
+    outline-offset: 4px;
+    transition: outline-color 0.15s ease, background-color 0.15s ease;
+  }
+  .pe-drop.is-over {
+    outline-color: var(--green);
+    background-color: #eef3e2;
   }
   .pe-banner {
     display: flex;
