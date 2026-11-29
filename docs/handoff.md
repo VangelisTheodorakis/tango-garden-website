@@ -21,6 +21,7 @@ Google Form (one per course, Winter 2027)  ──►  Response sheet (Google She
         └─► Apps Script sends it from bookings@ via GmailApp
 
 Gardeners' Area  tangogarden.de/gardeners-area   (Cloudflare Access, Google login)
+  also: /gardeners-area/cards (flip cards), /gardeners-area/emails (participant email drafts, 7d)
   page:  src/pages/gardeners-area.astro  (static, noindex, no GA on it)
   data:  /gardeners-area/api/report?days=7|28|90
          Worker tango-garden-gardeners (workers/gardeners-api), route on that path
@@ -214,6 +215,34 @@ count can't be undone (see open items).
   that sends as bookings@ (like the registration emails, no new email provider). Setup steps are at
   the top of that file; then `wrangler secret put CARD_MAIL_URL` and `CARD_MAIL_SECRET` on the
   `tango-garden-gardeners` Worker and redeploy it.
+
+## 7d. Participant emails (/gardeners-area/emails)
+
+- **What:** the confirmation email for a one-off event (pop-up class, collaboration such as ESN or
+  Heilandt), made into a Gmail draft from bookings@ with every participant in BCC. Nothing is sent
+  from the dashboard: the draft is checked and sent by hand in Gmail.
+- **Flow:** fill in the event (title, date, time, place, directions, price, WhatsApp link,
+  "before you come" points), add a banner (any image, made into a 1120 px JPEG in the browser),
+  save. Upload the sign-up sheet (.xlsx or .csv): it is read in the browser
+  (`src/lib/xlsx-cells.js`, no library) and only the addresses found go on. "Test draft to me"
+  makes a `[TEST]` draft to the signed-in team member; "Create draft" makes the real one
+  (To bookings@, participants BCC, at most 450).
+- **Stored:** the event (no participant data) in the CARDS KV namespace (`event:<slug>`) and its
+  banner (`event-banner:<slug>`). Only when and how many drafts were made is kept, never the
+  addresses. The Worker serves `tangogarden.de/event/<slug>.ics` (one-off VEVENT) and
+  `/event/<slug>/banner.jpg`, so a new event needs no site commit. Deleting an event breaks both
+  links, also in emails already sent: delete only after the event.
+- **Email:** `src/lib/event-email.js` (shared by the editor preview and the Worker), same look as
+  the ESN email of Dec 2026. Images are hosted (logo from `/assets/email/`, banner from the
+  Worker), not cid: attachments, which Gmail dropped or swapped.
+- **Drafts:** `CardMailer.gs` makes them (`createDraft_`, from bookings@, name "Tango Garden
+  Team", reply-to hello@). Drafts land in the Drafts of the account the script runs as.
+- **Setup (owner), once:** publish a new version of the card mailer (script.google.com → Deploy
+  → Manage deployments → Edit → New version; same URL, no new secrets), push the site, and
+  redeploy the `tango-garden-gardeners` Worker as in section 1 (adds the `tangogarden.de/event/*`
+  route). The Access app on `/gardeners-area` covers the new page.
+- **Check after the first test draft:** links must be the real addresses (no `google.com/url`
+  wrapper) and both images must show.
 
 ## 8. Gotchas
 

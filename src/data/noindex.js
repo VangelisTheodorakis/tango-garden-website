@@ -21,4 +21,6 @@ export const noindexRoutes = [
   '/gardeners-area/',
   // Its card editor, same Access protection.
   '/gardeners-area/cards/',
+  // Its participant-email editor, same Access protection.
+  '/gardeners-area/emails/',
 ];

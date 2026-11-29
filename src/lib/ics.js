@@ -163,7 +163,8 @@ function toIso(utcDate) {
  * Every occurrence shares the first one's time of day, matching how the
  * course actually runs (one weekly time slot).
  *
- * @param {Course} course
+ * @param {Pick<Course, 'slug' | 'title' | 'description' | 'location' | 'timezone'> & { mapsUrl?: string }} course
+ *   a course, or any one-off event with these fields (pop-up classes)
  * @param {GardenEvent[]} events
  * @param {{ dtstamp?: Date }} [opts]  dtstamp is injectable for stable tests.
  * @returns {string}

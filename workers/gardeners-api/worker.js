@@ -2,8 +2,10 @@
  * Gardeners' Area data: GET /gardeners-area/api/report?days=7|28|90
  * Personal cards:       GET /card/<slug> (public), and behind Access
  *                       GET/PUT/DELETE /gardeners-area/api/cards[/<slug>]
+ * Participant emails:   GET /event/<slug>.ics and /event/<slug>/banner.jpg (public), and
+ *                       behind Access /gardeners-area/api/events[/<slug>[/draft]] (events-api.js)
  *
- * Runs on the routes tangogarden.de/gardeners-area/api/* and /card/*, in front of the
+ * Runs on the routes tangogarden.de/gardeners-area/api/*, /card/* and /event/*, in front of the
  * site's own (assets-only) Worker. Cloudflare Access guards the whole
  * /gardeners-area path; verifyAccess checks again here. Answers are cached for
  * 10 minutes per period, so opening the dashboard repeatedly does not use up
@@ -22,6 +24,7 @@
 
 import { verifyAccess } from './access.js';
 import { handleCards } from './cards-api.js';
+import { handleEvents } from './events-api.js';
 import { accessToken, runReports } from './ga.js';
 import { buildRegistrations, fetchSheet } from './registrations.js';
 import { PERIODS, buildReport, reportRequests } from './report.js';
@@ -46,6 +49,9 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/card/') || url.pathname.startsWith('/gardeners-area/api/cards')) {
       return handleCards(request, env, url);
+    }
+    if (url.pathname.startsWith('/event/') || url.pathname.startsWith('/gardeners-area/api/events')) {
+      return handleEvents(request, env, url);
     }
     if (url.pathname !== '/gardeners-area/api/report') return json({ error: 'not found' }, 404);
     if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405);

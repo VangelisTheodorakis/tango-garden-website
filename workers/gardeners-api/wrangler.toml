@@ -21,6 +21,8 @@ routes = [
   { pattern = "tangogarden.de/gardeners-area/api/*", zone_name = "tangogarden.de" },
   # Personal flip cards (public; the editor is behind Access in /gardeners-area/cards).
   { pattern = "tangogarden.de/card/*", zone_name = "tangogarden.de" },
+  # Participant emails: each event's calendar file and banner (public; editor in /gardeners-area/emails).
+  { pattern = "tangogarden.de/event/*", zone_name = "tangogarden.de" },
 ]
 
 # Published cards. Create once, then paste the id it prints here:

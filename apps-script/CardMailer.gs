@@ -22,6 +22,9 @@
  *   After changing this file: Deploy > Manage deployments > Edit > New version,
  *   so the URL stays the same.
  *
+ * It also makes the Gmail drafts of the participant emails
+ * (/gardeners-area/emails): body.draft instead of body.messages, see createDraft_.
+ *
  * "Anyone" can reach the URL, but without the secret nothing is sent.
  */
 
@@ -34,6 +37,7 @@ function doPost(e) {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var secret = PropertiesService.getScriptProperties().getProperty('CARD_MAIL_SECRET');
     if (!secret || !sameText_(String(body.secret || ''), secret)) return reply_({ ok: false, error: 'unauthorized' });
+    if (body.draft) return reply_(createDraft_(body.draft));
 
     var messages = body.messages || [];
     if (!messages.length || messages.length > MAX_MESSAGES) return reply_({ ok: false, error: 'no messages' });
@@ -71,6 +75,29 @@ function doPost(e) {
     console.error(err);
     return reply_({ ok: false, error: String(err && err.message ? err.message : err) });
   }
+}
+
+/**
+ * Participant emails (/gardeners-area/emails): makes a Gmail draft instead of
+ * sending, so it can be checked and sent by hand. From bookings@, everyone in
+ * BCC, To = bookings@ itself (keeps the addresses private). A test draft has
+ * no BCC and goes to the signed-in team member.
+ */
+var MAX_BCC = 450;
+var EMAIL_RE_ = /^[^\s@<>"',;:()]+@[^\s@<>"',;:()]+\.[a-z]{2,}$/i;
+
+function createDraft_(d) {
+  var to = String(d.to || FROM);
+  var bcc = d.bcc || [];
+  if (!EMAIL_RE_.test(to)) return { ok: false, error: 'invalid address: ' + to };
+  if (bcc.length > MAX_BCC) return { ok: false, error: 'too many recipients (at most ' + MAX_BCC + ')' };
+  for (var i = 0; i < bcc.length; i++) {
+    if (!EMAIL_RE_.test(String(bcc[i]))) return { ok: false, error: 'invalid address: ' + bcc[i] };
+  }
+  var options = { htmlBody: String(d.html || ''), name: 'Tango Garden Team', from: FROM, replyTo: REPLY_TO };
+  if (bcc.length) options.bcc = bcc.join(',');
+  var draft = GmailApp.createDraft(to, String(d.subject || ''), String(d.text || ''), options);
+  return { ok: true, draftId: draft.getId(), messageId: draft.getMessage().getId(), recipients: bcc.length };
 }
 
 function reply_(obj) {

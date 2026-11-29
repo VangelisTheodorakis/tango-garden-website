@@ -1,0 +1,770 @@
+---
+/**
+ * Gardeners' Area: participant emails.
+ *
+ * Fill in a one-off event (pop-up class, collaboration), add its banner, see
+ * the confirmation email as participants will, then upload the sign-up
+ * spreadsheet (.xlsx or .csv): the addresses are read in the browser and the
+ * Worker has the Apps Script mailer make a Gmail draft in the bookings@
+ * account, everyone in BCC. Nothing is sent from here: the draft is checked
+ * and sent by hand in Gmail.
+ *
+ * Events (no participant data) are stored by the tango-garden-gardeners Worker
+ * in KV (workers/gardeners-api/events-api.js), which also serves each event's
+ * calendar file and banner at /event/<slug>.ics and /event/<slug>/banner.jpg.
+ * Email markup: src/lib/event-email.js (shared with the Worker).
+ *
+ * Behind Cloudflare Access like the dashboard. Not indexed, no analytics. On
+ * localhost there is no API: the form, preview and spreadsheet reading work.
+ */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
+---
+
+<BaseLayout
+  title="Participant emails | Gardeners' Area | Tango Garden"
+  description="Prepare the confirmation email for an event's participants as a Gmail draft."
+  canonical="https://tangogarden.de/gardeners-area/emails"
+  noindex
+  analytics={false}
+>
+  <div class="pe">
+    <header class="pe-head">
+      <div>
+        <h1>Participant emails</h1>
+        <p class="pe-sub">The confirmation email for an event, prepared as a Gmail draft from bookings@.</p>
+      </div>
+      <a class="pe-link" href="/gardeners-area">← Dashboard</a>
+    </header>
+
+    <p class="pe-status" id="pe-status" role="status"></p>
+
+    <section class="pe-panel" id="pe-list" aria-labelledby="pe-list-h">
+      <div class="pe-panel-head">
+        <h2 id="pe-list-h">Events</h2>
+        <button type="button" class="pe-btn pe-primary" id="pe-new">+ New event</button>
+      </div>
+      <ul class="pe-events" id="pe-events"></ul>
+      <p class="pe-note">Delete an event only after it has taken place: its calendar file and banner in the sent email stop working.</p>
+    </section>
+
+    <div class="pe-grid" id="pe-editor" hidden>
+      <form class="pe-form" id="pe-form" novalidate>
+        <fieldset>
+          <legend>Event</legend>
+          <label class="pe-field"><span>Title *</span><input name="title" required maxlength="120" placeholder="Heilandt × Tango Garden: Free Argentine Tango Class" autocomplete="off" /></label>
+          <label class="pe-field">
+            <span>Link</span>
+            <span class="pe-slug"><span class="pe-prefix">tangogarden.de/event/</span><input name="slug" autocomplete="off" spellcheck="false" maxlength="60" placeholder="heilandt-tango-jan" /></span>
+            <small>For the calendar file and banner. Fills in from the title; can't change once saved.</small>
+          </label>
+          <div class="pe-trio">
+            <label class="pe-field"><span>Date *</span><input name="date" type="date" required /></label>
+            <label class="pe-field"><span>Start *</span><input name="start" type="time" required /></label>
+            <label class="pe-field"><span>End *</span><input name="end" type="time" required /></label>
+          </div>
+          <label class="pe-field"><span>Location *</span><input name="place" required maxlength="120" placeholder="Heilandt, Ehrenstraße 1" autocomplete="off" /><small>Short, as shown in the details. Fits one line on a computer.</small></label>
+          <label class="pe-field"><span>Full address</span><input name="address" maxlength="200" placeholder="Heilandt Kaffeerösterei, Ehrenstraße 1, 50672 Köln" autocomplete="off" /><small>For the calendar and "Where to find us". Empty = the location above.</small></label>
+          <label class="pe-field"><span>Directions link</span><input name="mapsUrl" type="url" maxlength="300" placeholder="https://maps.app.goo.gl/…" autocomplete="off" spellcheck="false" /></label>
+          <div class="pe-pair">
+            <label class="pe-field"><span>Price</span><input name="price" maxlength="40" placeholder="Free" autocomplete="off" /></label>
+            <label class="pe-field"><span>WhatsApp group</span><input name="whatsapp" type="url" maxlength="200" placeholder="https://chat.whatsapp.com/…" autocomplete="off" spellcheck="false" /></label>
+          </div>
+          <small>Empty price or WhatsApp link = that part is left out of the email.</small>
+        </fieldset>
+
+        <fieldset>
+          <legend>Banner</legend>
+          <div class="pe-banner">
+            <img id="pe-banner-img" alt="" hidden />
+            <div>
+              <label class="pe-btn pe-file">Choose image<input type="file" id="pe-banner-file" accept="image/*" /></label>
+              <button type="button" class="pe-btn pe-danger" id="pe-banner-remove" hidden>Remove</button>
+              <p class="pe-note">Any image (JPEG, PNG, WebP). Made into a 1120 px wide JPEG for the email. Optional.</p>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Email text</legend>
+          <label class="pe-field"><span>Subject</span><input name="subject" maxlength="150" autocomplete="off" /><small id="pe-subject-hint"></small></label>
+          <label class="pe-field"><span>First paragraph</span><textarea name="intro" rows="3" maxlength="600"></textarea><small id="pe-intro-hint"></small></label>
+          <label class="pe-field">
+            <span>Before you come</span>
+            <textarea name="checklist" rows="6">{DEFAULT_CHECKLIST.join('\n')}</textarea>
+            <small>One point per line, up to 8. For an age check, add e.g. "Bring an ID: this event is for people under 30."</small>
+          </label>
+        </fieldset>
+
+        <div class="pe-actions">
+          <button type="submit" class="pe-btn pe-primary" id="pe-save">Save event</button>
+          <button type="button" class="pe-btn" id="pe-back">Back to all events</button>
+        </div>
+
+        <fieldset class="pe-panel pe-people" id="pe-people">
+          <legend>Participants</legend>
+          <label class="pe-btn pe-file">Upload sign-ups (.xlsx or .csv)<input type="file" id="pe-sheet" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" /></label>
+          <p class="pe-note">Read in this browser; only the email addresses found go on, to the Gmail draft. They are not stored.</p>
+          <label class="pe-field">
+            <span>Email addresses, one per line</span>
+            <textarea id="pe-recipients" rows="7" spellcheck="false" autocomplete="off" placeholder="name@example.com"></textarea>
+          </label>
+          <p class="pe-count" id="pe-count"></p>
+          <div class="pe-actions">
+            <button type="button" class="pe-btn" id="pe-test">Test draft to me</button>
+            <button type="button" class="pe-btn pe-primary" id="pe-draft" disabled>Create draft</button>
+          </div>
+          <p class="pe-note">The draft lands in Drafts of the account that sends as bookings@: To bookings@, participants in BCC. Check it and send it from Gmail.</p>
+        </fieldset>
+      </form>
+
+      <section class="pe-panel pe-side" aria-labelledby="pe-preview-h">
+        <div class="pe-panel-head">
+          <h2 id="pe-preview-h">Preview</h2>
+          <div class="pe-toggle" role="group" aria-label="Preview size">
+            <button type="button" data-view="phone" aria-pressed="true">Phone</button>
+            <button type="button" data-view="desktop" aria-pressed="false">Computer</button>
+          </div>
+        </div>
+        <p class="pe-subject" id="pe-preview-subject"></p>
+        <div class="pe-stage" id="pe-stage" data-view="phone"><div id="pe-mail"></div></div>
+      </section>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  import {
+    DEFAULT_CHECKLIST,
+    MAX_RECIPIENTS,
+    SLUG_RE,
+    defaultIntro,
+    defaultSubject,
+    eventEmail,
+    extractEmails,
+    isEmail,
+    validateEvent,
+  } from '../../lib/event-email.js';
+  import { xlsxCells } from '../../lib/xlsx-cells.js';
+
+  const API = '/gardeners-area/api/events';
+  const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const FIELDS = ['title', 'slug', 'date', 'start', 'end', 'place', 'address', 'mapsUrl', 'price', 'whatsapp', 'subject', 'intro', 'checklist'] as const;
+
+  type Ev = Record<(typeof FIELDS)[number], string> & { banner?: string; drafts?: { at: string; test: boolean; count: number }[] };
+  type Listed = { slug: string; title?: string; date?: string; drafts?: { at: string; test: boolean; count: number }[] };
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const form = $<HTMLFormElement>('pe-form');
+  const status = $('pe-status');
+  const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement;
+  const slugInput = field('slug') as HTMLInputElement;
+  const recipients = $<HTMLTextAreaElement>('pe-recipients');
+  const bannerImg = $<HTMLImageElement>('pe-banner-img');
+  const bannerRemove = $('pe-banner-remove');
+
+  // Shadow root: the email's own inline styles, untouched by the site's CSS.
+  const mail = $('pe-mail').attachShadow({ mode: 'open' });
+
+  let saved: Ev | null = null; // the event as stored, when editing one
+  let slugTouched = false;
+  let banner: { base64: string; dataUrl: string } | null = null; // a new image, not saved yet
+  let removeBanner = false;
+
+  function say(text: string, kind: '' | 'ok' | 'error' = '') {
+    status.className = `pe-status${kind ? ` is-${kind}` : ''}`;
+    status.textContent = text;
+  }
+
+  async function api(path: string, init: RequestInit = {}) {
+    const res = await fetch(`${API}${path}`, {
+      credentials: 'same-origin',
+      ...init,
+      headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(
+        res.status === 401
+          ? 'You are not signed in, or this email has no access.'
+          : res.status === 404 && path === ''
+            ? 'The email service is not deployed yet (redeploy the tango-garden-gardeners Worker).'
+            : (body.error ?? `The email service answered ${res.status}.`)
+      );
+    }
+    return body;
+  }
+
+  function readForm(): Ev {
+    const ev = {} as Ev;
+    for (const k of FIELDS) ev[k] = field(k).value;
+    return ev;
+  }
+
+  const slugify = (s: string) =>
+    s
+      .normalize('NFKD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .replace(/ß/g, 'ss')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60)
+      .replace(/-+$/, '');
+
+  // ---- Preview ----
+  function bannerPreviewUrl(ev: Ev) {
+    if (banner) return banner.dataUrl;
+    if (removeBanner || !saved?.banner || !SLUG_RE.test(ev.slug)) return '';
+    return `/event/${ev.slug}/banner.jpg?v=${saved.banner}`;
+  }
+
+  function render() {
+    const raw = readForm();
+    const ev = { ...raw, checklist: raw.checklist.split('\n').map((s) => s.trim()).filter(Boolean) };
+    const email = eventEmail(ev, { bannerUrl: bannerPreviewUrl(raw) });
+    mail.innerHTML = `<style>:host{display:block}img{max-width:100%}</style>${email.html}`;
+    $('pe-preview-subject').textContent = `Subject: ${email.subject}`;
+    field('subject').placeholder = defaultSubject(ev);
+    field('intro').placeholder = defaultIntro(ev);
+    $('pe-subject-hint').textContent = 'Empty = the suggestion shown.';
+    $('pe-intro-hint').textContent = 'Empty = the suggestion shown.';
+  }
+
+  form.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.name === 'slug') slugTouched = true;
+    if (t.name === 'title' && !slugTouched && !saved) slugInput.value = slugify(t.value);
+    render();
+  });
+
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.pe-toggle button')) {
+    b.addEventListener('click', () => {
+      for (const o of document.querySelectorAll('.pe-toggle button')) o.setAttribute('aria-pressed', String(o === b));
+      $('pe-stage').dataset.view = b.dataset.view;
+    });
+  }
+
+  // ---- Banner: any image, made into a JPEG of at most 1120 px wide ----
+  async function toJpeg(file: File) {
+    const bmp = await createImageBitmap(file);
+    const w = Math.min(1120, bmp.width);
+    const h = Math.round((bmp.height * w) / bmp.width);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#ffffff'; // transparent PNGs get a white background, like in the email
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bmp, 0, 0, w, h);
+    let dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    if (dataUrl.length > 1_300_000) dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+    return { dataUrl, base64: dataUrl.slice(dataUrl.indexOf(',') + 1) };
+  }
+
+  function showBanner() {
+    const src = banner?.dataUrl ?? (!removeBanner && saved?.banner ? `/event/${saved.slug}/banner.jpg?v=${saved.banner}` : '');
+    bannerImg.hidden = !src;
+    if (src) bannerImg.src = src;
+    else bannerImg.removeAttribute('src');
+    bannerRemove.hidden = !src;
+  }
+
+  $<HTMLInputElement>('pe-banner-file').addEventListener('change', async (e) => {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      banner = await toJpeg(file);
+      removeBanner = false;
+      showBanner();
+      render();
+      say('Banner ready. Save the event to keep it.');
+    } catch {
+      say('That image could not be read. Try a JPEG or PNG.', 'error');
+    }
+  });
+  bannerRemove.addEventListener('click', () => {
+    banner = null;
+    removeBanner = true;
+    showBanner();
+    render();
+  });
+
+  // ---- Participants ----
+  function updateCount() {
+    const lines = recipients.value.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
+    const good = extractEmails(lines.filter(isEmail));
+    const bad = lines.filter((l) => !isEmail(l.toLowerCase()));
+    const count = $('pe-count');
+    const parts = [`${good.length} participant${good.length === 1 ? '' : 's'}`];
+    if (lines.length - bad.length > good.length) parts.push(`${lines.length - bad.length - good.length} duplicate(s) left out`);
+    if (bad.length) parts.push(`not an email address: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}`);
+    if (good.length > MAX_RECIPIENTS) parts.push(`at most ${MAX_RECIPIENTS} per email`);
+    count.textContent = parts.join(' · ');
+    count.classList.toggle('is-error', bad.length > 0 || good.length > MAX_RECIPIENTS);
+    const btn = $<HTMLButtonElement>('pe-draft');
+    btn.disabled = !good.length || bad.length > 0 || good.length > MAX_RECIPIENTS;
+    btn.textContent = good.length ? `Create draft for ${good.length}` : 'Create draft';
+    return good;
+  }
+  recipients.addEventListener('input', updateCount);
+
+  $<HTMLInputElement>('pe-sheet').addEventListener('change', async (e) => {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      const found = /\.xlsx$/i.test(file.name)
+        ? extractEmails(await xlsxCells(await file.arrayBuffer()))
+        : extractEmails(await file.text());
+      if (!found.length) return say(`No email addresses found in ${file.name}.`, 'error');
+      recipients.value = found.join('\n');
+      updateCount();
+      say(`${found.length} email address${found.length === 1 ? '' : 'es'} found in ${file.name}. Check the list before making the draft.`, 'ok');
+    } catch (err) {
+      say(err instanceof Error ? err.message : 'That file could not be read.', 'error');
+    }
+  });
+
+  // ---- Saving and drafts ----
+  async function save(quiet = false) {
+    const raw = readForm();
+    const result = validateEvent(raw);
+    if (!result.event) {
+      say(result.error, 'error');
+      return null;
+    }
+    if (LOCAL) {
+      say('Saving only works on tangogarden.de. The preview is ready.', 'error');
+      return null;
+    }
+    const body = { ...result.event, ...(banner ? { bannerJpeg: banner.base64 } : {}), ...(removeBanner ? { removeBanner: true } : {}) };
+    try {
+      const { event } = await api(`/${result.event.slug}`, { method: 'PUT', body: JSON.stringify(body) });
+      saved = { ...event, checklist: event.checklist.join('\n') };
+      banner = null;
+      removeBanner = false;
+      slugInput.readOnly = true;
+      showBanner();
+      if (!quiet) say('Event saved. Its calendar file is live at tangogarden.de/event/' + event.slug + '.ics', 'ok');
+      return saved;
+    } catch (err) {
+      say(err instanceof Error ? err.message : String(err), 'error');
+      return null;
+    }
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    save();
+  });
+
+  async function draft(test: boolean) {
+    const people = updateCount();
+    if (!test && !confirm(`Make a Gmail draft for ${people.length} participant${people.length === 1 ? '' : 's'} (BCC)? Nothing is sent.`)) return;
+    const buttons = [$<HTMLButtonElement>('pe-test'), $<HTMLButtonElement>('pe-draft')];
+    buttons.forEach((b) => (b.disabled = true));
+    say(test ? 'Saving and making the test draft…' : 'Saving and making the draft…');
+    try {
+      const ev = await save(true);
+      if (!ev) return;
+      const res = await api(`/${ev.slug}/draft`, { method: 'POST', body: JSON.stringify(test ? { test: true } : { recipients: people }) });
+      say(
+        test
+          ? `Test draft made, to ${res.to}. Find it in Gmail → Drafts (account that sends as bookings@), send it to yourself and check it.`
+          : `Draft made for ${res.count} participants. Open Gmail → Drafts, check it, and send it.`,
+        'ok'
+      );
+    } catch (err) {
+      say(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      buttons[0].disabled = false;
+      updateCount();
+    }
+  }
+  $('pe-test').addEventListener('click', () => draft(true));
+  $('pe-draft').addEventListener('click', () => draft(false));
+
+  // ---- List and editor ----
+  const fmtDate = (iso?: string) =>
+    iso ? new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`)) : '';
+
+  function openEditor(ev: Ev | null) {
+    saved = ev;
+    banner = null;
+    removeBanner = false;
+    slugTouched = !!ev;
+    form.reset();
+    for (const k of FIELDS) field(k).value = ev ? (ev[k] ?? '') : k === 'checklist' ? DEFAULT_CHECKLIST.join('\n') : '';
+    slugInput.readOnly = !!ev;
+    recipients.value = '';
+    updateCount();
+    showBanner();
+    render();
+    $('pe-list').hidden = true;
+    $('pe-editor').hidden = false;
+    window.scrollTo(0, 0);
+  }
+
+  async function loadList() {
+    $('pe-list').hidden = false;
+    $('pe-editor').hidden = true;
+    const list = $('pe-events');
+    if (LOCAL) {
+      list.innerHTML = '<li class="pe-note">On localhost there is no event service: start a new event to try the form and preview.</li>';
+      return;
+    }
+    try {
+      const { events } = (await api('')) as { events: Listed[] };
+      list.replaceChildren(
+        ...events.map((e) => {
+          const li = document.createElement('li');
+          const drafts = (e.drafts ?? []).filter((d) => !d.test);
+          const last = drafts[drafts.length - 1];
+          li.innerHTML = `<div><strong></strong><span class="pe-note"></span></div><div class="pe-actions"><button type="button" class="pe-btn">Open</button><button type="button" class="pe-btn pe-danger">Delete</button></div>`;
+          li.querySelector('strong')!.textContent = e.title ?? e.slug;
+          li.querySelector('span')!.textContent = `${fmtDate(e.date)}${last ? ` · draft for ${last.count} made ${fmtDate(last.at.slice(0, 10))}` : ' · no draft yet'}`;
+          const [open, del] = li.querySelectorAll('button');
+          open.addEventListener('click', async () => {
+            try {
+              const { event } = await api(`/${e.slug}`);
+              openEditor({ ...event, checklist: (event.checklist ?? []).join('\n') });
+            } catch (err) {
+              say(err instanceof Error ? err.message : String(err), 'error');
+            }
+          });
+          del.addEventListener('click', async () => {
+            if (!confirm(`Delete "${e.title ?? e.slug}"? Its calendar file and banner stop working, also in emails already sent.`)) return;
+            try {
+              await api(`/${e.slug}`, { method: 'DELETE' });
+              say('Event deleted.', 'ok');
+              loadList();
+            } catch (err) {
+              say(err instanceof Error ? err.message : String(err), 'error');
+            }
+          });
+          return li;
+        })
+      );
+      if (!events.length) list.innerHTML = '<li class="pe-note">No events yet.</li>';
+    } catch (err) {
+      say(err instanceof Error ? err.message : String(err), 'error');
+    }
+  }
+
+  $('pe-new').addEventListener('click', () => {
+    say('');
+    openEditor(null);
+  });
+  $('pe-back').addEventListener('click', () => {
+    say('');
+    loadList();
+  });
+
+  loadList();
+</script>
+
+<style>
+  .pe {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 40px 16px 64px;
+    color: var(--text);
+  }
+  .pe-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .pe h1 {
+    font-size: 2rem;
+    color: var(--green);
+  }
+  .pe h2 {
+    font-size: 1.15rem;
+    color: var(--green);
+  }
+  .pe-sub,
+  .pe-note,
+  .pe small {
+    color: #5b5f4a;
+    font-size: 0.9rem;
+  }
+  .pe-note {
+    margin: 6px 0;
+  }
+  .pe-link {
+    color: var(--green);
+    font-weight: 600;
+  }
+  .pe-status {
+    min-height: 1.5em;
+    margin-bottom: 12px;
+    overflow-wrap: anywhere;
+  }
+  .pe-status.is-ok {
+    color: #2f6b1f;
+    font-weight: 600;
+  }
+  .pe-status.is-error,
+  .pe-count.is-error {
+    color: #a33a1c;
+    font-weight: 600;
+  }
+  .pe-panel {
+    background: #fbf9ef;
+    border: 1px solid #e2dcc0;
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 20px;
+    min-width: 0;
+  }
+  .pe-panel[hidden],
+  .pe-grid[hidden] {
+    display: none;
+  }
+  .pe-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .pe-events {
+    list-style: none;
+    padding: 0;
+    margin: 12px 0 0;
+  }
+  .pe-events li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 12px 0;
+    border-top: 1px solid #e2dcc0;
+  }
+  .pe-events li > div:first-child {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .pe-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  @media (min-width: 1000px) {
+    .pe-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+      align-items: start;
+    }
+    .pe-side {
+      position: sticky;
+      top: 90px;
+      max-height: calc(100vh - 110px);
+      overflow: auto;
+    }
+  }
+  .pe-form fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0 0 20px;
+    min-width: 0;
+  }
+  .pe-form fieldset.pe-panel {
+    padding: 16px;
+    margin-top: 24px;
+  }
+  .pe-form legend {
+    font-weight: 700;
+    color: var(--green);
+    margin-bottom: 8px;
+    padding: 0;
+  }
+  .pe-people legend {
+    float: left;
+    width: 100%;
+  }
+  .pe-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 12px;
+    min-width: 0;
+  }
+  .pe-field > span:first-child {
+    font-weight: 600;
+    font-size: 0.92rem;
+  }
+  .pe input:not([type='file']),
+  .pe textarea {
+    font: inherit;
+    width: 100%;
+    min-width: 0;
+    padding: 9px 11px;
+    border: 1.5px solid #c9c3a4;
+    border-radius: 8px;
+    background: #fff;
+    color: inherit;
+  }
+  .pe textarea {
+    resize: vertical;
+    line-height: 1.45;
+  }
+  .pe input:focus-visible,
+  .pe textarea:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 1px;
+  }
+  .pe-field input:read-only {
+    background: #f3f0e6;
+    color: #6b6b6b;
+  }
+  .pe-slug {
+    display: flex;
+    align-items: center;
+    border: 1.5px solid #c9c3a4;
+    border-radius: 8px;
+    background: #fff;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .pe-slug .pe-prefix {
+    padding-left: 11px;
+    color: #6b6f55;
+    white-space: nowrap;
+    font-size: 0.9rem;
+  }
+  .pe .pe-slug input {
+    border: 0;
+    padding-left: 2px;
+  }
+  .pe-pair,
+  .pe-trio {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 12px;
+  }
+  @media (min-width: 520px) {
+    .pe-pair {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .pe-trio {
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+  .pe-banner {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .pe-banner img {
+    width: 200px;
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+    border: 1px solid #e2dcc0;
+  }
+  .pe-banner > div {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+  .pe-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pe-btn {
+    display: inline-block;
+    font: inherit;
+    font-weight: 600;
+    padding: 9px 18px;
+    border: 1.5px solid var(--green);
+    border-radius: 30px;
+    background: #fdfcf7;
+    color: var(--green);
+    cursor: pointer;
+  }
+  .pe-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .pe-btn.pe-primary {
+    background: var(--green);
+    color: #fff;
+  }
+  .pe-btn.pe-danger {
+    border-color: #a33a1c;
+    color: #a33a1c;
+  }
+  .pe-file {
+    position: relative;
+    overflow: hidden;
+    margin: 0 8px 4px 0;
+  }
+  .pe-file input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .pe-file:focus-within {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+  }
+  .pe-count {
+    margin: 0 0 10px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .pe-toggle button {
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 5px 12px;
+    border: 1.5px solid var(--green);
+    background: #fff;
+    color: var(--green);
+    cursor: pointer;
+  }
+  .pe-toggle button:first-child {
+    border-radius: 20px 0 0 20px;
+  }
+  .pe-toggle button:last-child {
+    border-radius: 0 20px 20px 0;
+    margin-left: -1.5px;
+  }
+  .pe-toggle button[aria-pressed='true'] {
+    background: var(--green);
+    color: #fff;
+  }
+  .pe-subject {
+    margin: 10px 0 8px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .pe-stage {
+    background: #e9e4cf;
+    border-radius: 10px;
+    padding: 12px 0;
+    overflow-x: auto;
+  }
+  .pe-stage > div {
+    margin: 0 auto;
+    background: #f5f1e8;
+  }
+  .pe-stage[data-view='phone'] > div {
+    width: min(100%, 375px);
+  }
+  .pe-stage[data-view='desktop'] > div {
+    width: 640px;
+  }
+</style>
