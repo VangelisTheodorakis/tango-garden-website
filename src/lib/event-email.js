@@ -115,6 +115,12 @@ export const entityEmoji = (s) => s.replace(ASTRAL, (c) => `&#x${c.codePointAt(0
 export const dropEmoji = (s) =>
   s.replace(/[\u{10000}-\u{10FFFF}]️?[ \t]?/gu, '').replace(/[ \t]+$/gm, '').trim();
 
+/** The given (already escaped) text as a link to the event's directions, if it has one. */
+const mapsLink = (ev, html) =>
+  ev.mapsUrl
+    ? `<a href="${esc(ev.mapsUrl)}" target="_blank" style="color:#2d5016;text-decoration:underline">${html}</a>`
+    : html;
+
 /** Keeps short phrases together ("UniSport Köln", "Wall 1"): spaces become no-break, commas still wrap. */
 const nowrapParts = (s) => esc(s).split(', ').map((p) => p.replace(/ /g, '&nbsp;')).join(', ');
 
@@ -135,7 +141,9 @@ export function eventEmail(ev, opts = {}) {
   const details = [
     ev.date && row('📅', 'Date', esc(longDate(ev.date))),
     time && row('🕖', 'Time', esc(time)),
-    ev.place && row('📍', 'Location', nowrapParts(ev.place)),
+    // Linked as a whole to the directions link: otherwise Gmail links only the
+    // street it recognises ("Girlitzweg 30") to a Maps search of its own.
+    ev.place && row('📍', 'Location', mapsLink(ev, nowrapParts(ev.place))),
     ev.price && row('💶', 'Price', esc(ev.price)),
   ]
     .filter(Boolean)
@@ -237,7 +245,7 @@ ${ticks}
 <table width="100%" cellpadding="0" cellspacing="0" border="0">
 <tr><td bgcolor="#F5F1E8" style="background-color:#f5f1e8;border-radius:8px;padding:20px">
 <p style="${LABEL}">📍 Where to find us</p>
-<p style="margin:0;font-size:15px;line-height:1.6;color:#333333"><strong>${esc(ev.address || ev.place)}</strong>${where}</p>
+<p style="margin:0;font-size:15px;line-height:1.6;color:#333333"><strong>${mapsLink(ev, esc(ev.address || ev.place))}</strong>${where}</p>
 </td></tr>
 </table>
 

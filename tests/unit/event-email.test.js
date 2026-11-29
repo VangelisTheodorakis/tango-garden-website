@@ -74,6 +74,16 @@ describe('eventEmail', () => {
     expect(html).toContain('Heilandt, Ehrenstraße&nbsp;1');
   });
 
+  it('links the whole location and address to the directions link (not just the street Gmail spots)', () => {
+    expect(html).toContain(
+      '<a href="https://maps.app.goo.gl/abc123" target="_blank" style="color:#2d5016;text-decoration:underline">Heilandt, Ehrenstraße&nbsp;1</a>'
+    );
+    expect(html).toContain('>Heilandt Kaffeerösterei, Ehrenstraße 1, 50672 Köln</a></strong>');
+    const plain = eventEmail({ ...ev, mapsUrl: '' }).html;
+    expect(plain).not.toContain('maps.app.goo.gl');
+    expect(plain).toContain('<strong>Heilandt Kaffeerösterei, Ehrenstraße 1, 50672 Köln</strong>');
+  });
+
   it('escapes what the team types', () => {
     const out = eventEmail({ ...ev, title: 'Tango <b>& "you"</b>' }).html;
     expect(out).toContain('Tango &lt;b&gt;&amp; &quot;you&quot;&lt;/b&gt;');
