@@ -108,6 +108,13 @@ describe('eventEmail', () => {
     expect(out.text).not.toMatch(/[\u{10000}-\u{10FFFF}]/u);
   });
 
+  it('asks buyers to pass the email on in the default first paragraph', () => {
+    expect(html).toContain(
+      'with you on 17 January. Bought a ticket for a friend? Please pass this email on to them.'
+    );
+    expect(eventEmail({ ...ev, intro: 'Custom intro.' }).html).not.toContain('Bought a ticket');
+  });
+
   it('falls back to the default checklist', () => {
     expect(eventEmail({ ...ev, checklist: [] }).html).toContain(DEFAULT_CHECKLIST[0]);
   });

@@ -59,7 +59,9 @@ export const defaultSubject = (ev) =>
   `You're in: ${ev.title || 'your Tango Garden event'}${ev.date ? `, ${shortDate(ev.date)}` : ''}`;
 
 export const defaultIntro = (ev) =>
-  `Thanks for registering! We're really looking forward to dancing with you${ev.date ? ` on ${dayMonth(ev.date)}` : ''}.`;
+  `Thanks for registering! We're really looking forward to dancing with you${ev.date ? ` on ${dayMonth(ev.date)}` : ''}. ` +
+  // Ticket lists often have one email for two tickets: the second guest only hears from us through the buyer.
+  'Bought a ticket for a friend? Please pass this email on to them.';
 
 /** One-off "Add to Google Calendar" link (no repeat rule). */
 export function googleCalendarLink(ev) {
