@@ -95,8 +95,10 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
           <div class="pe-banner">
             <img id="pe-banner-img" alt="" hidden />
             <div>
-              <label class="pe-btn pe-file">Choose image<input type="file" id="pe-banner-file" accept="image/*" /></label>
-              <button type="button" class="pe-btn pe-danger" id="pe-banner-remove" hidden>Remove</button>
+              <div class="pe-actions">
+                <label class="pe-btn pe-file">Choose image<input type="file" id="pe-banner-file" accept="image/*" /></label>
+                <button type="button" class="pe-btn pe-danger" id="pe-banner-remove" hidden>Remove</button>
+              </div>
               <p class="pe-note">Any image (JPEG, PNG, WebP). Made into a 1120 px wide JPEG for the email. Optional.</p>
             </div>
           </div>
@@ -930,7 +932,9 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   .pe-file {
     position: relative;
     overflow: hidden;
-    margin: 0 8px 4px 0;
+  }
+  .pe-actions [hidden] {
+    display: none;
   }
   .pe-file input {
     position: absolute;
