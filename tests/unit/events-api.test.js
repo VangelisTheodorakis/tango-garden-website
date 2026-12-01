@@ -118,6 +118,26 @@ describe('events API', () => {
     expect(mailer).not.toHaveBeenCalled();
   });
 
+  it('tells who already got the email, ignoring upper and lower case, and stores nothing', async () => {
+    await call(env, 'PUT', '/gardeners-area/api/events/heilandt-tango', event);
+    const before = JSON.stringify([...env.CARDS.store]);
+    mailer.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true, addresses: ['bookings@tangogarden.de', 'ana@example.com', 'other@example.com'] }))
+    );
+    const res = await call(env, 'POST', '/gardeners-area/api/events/heilandt-tango/check', {
+      recipients: ['Ana@Example.com', 'new@uni.de'],
+    });
+    expect(await res.json()).toEqual({ fresh: ['new@uni.de'], contacted: ['ana@example.com'] });
+    expect(JSON.parse(mailer.mock.calls[0][1].body)).toEqual({ secret: 's3cret', contacted: { slug: 'heilandt-tango' } });
+    expect(JSON.stringify([...env.CARDS.store])).toBe(before);
+  });
+
+  it('reports a failed check instead of calling everyone new', async () => {
+    mailer.mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, error: 'no messages' })));
+    const res = await call(env, 'POST', '/gardeners-area/api/events/heilandt-tango/check', { recipients: ['a@b.de'] });
+    expect(res.status).toBe(502);
+  });
+
   it('explains an old mailer without drafts', async () => {
     mailer.mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, error: 'no messages' })));
     await call(env, 'PUT', '/gardeners-area/api/events/heilandt-tango', event);

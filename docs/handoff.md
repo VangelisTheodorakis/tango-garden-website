@@ -227,6 +227,11 @@ count can't be undone (see open items).
   (`src/lib/xlsx-cells.js`, no library) and only the addresses found go on. "Test draft to me"
   makes a `[TEST]` draft to the signed-in team member; "Create draft" makes the real one
   (To bookings@, participants BCC, at most 450).
+- **A second list for the same event:** "Create draft" first asks the mailer who already got this
+  event's email (`contacted_`: messages bookings@ → bookings@ in Sent or Drafts that link
+  `/event/<slug>.ics`) and makes the draft only for the others. Gmail is the record; nothing is
+  stored. If the check fails, no draft is made. A draft deleted in Gmail no longer counts.
+  "Also include people who already got this email" skips the check (e.g. a change of time).
 - **Stored:** the event (no participant data) in the CARDS KV namespace (`event:<slug>`) and its
   banner (`event-banner:<slug>`). Only when and how many drafts were made is kept, never the
   addresses. The Worker serves `tangogarden.de/event/<slug>.ics` (one-off VEVENT) and

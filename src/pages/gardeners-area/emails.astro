@@ -129,6 +129,8 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
             <textarea id="pe-recipients" rows="7" spellcheck="false" autocomplete="off" placeholder="name@example.com"></textarea>
           </label>
           <p class="pe-count" id="pe-count"></p>
+          <p class="pe-note" id="pe-skipped" hidden></p>
+          <label class="pe-check"><input type="checkbox" id="pe-again" /> <span>Also include people who already got this email</span></label>
           <div class="pe-actions">
             <button type="button" class="pe-btn" id="pe-test">Test draft to me</button>
             <button type="button" class="pe-btn pe-primary" id="pe-draft" disabled>Create draft</button>
@@ -371,7 +373,15 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     btn.textContent = good.length ? `Create draft for ${good.length}` : 'Create draft';
     return good;
   }
-  recipients.addEventListener('input', updateCount);
+  recipients.addEventListener('input', () => {
+    showSkipped([]);
+    updateCount();
+  });
+  function showSkipped(list: string[]) {
+    const el = $('pe-skipped');
+    el.hidden = !list.length;
+    el.textContent = list.length ? `Already got it, left out (${list.length}): ${list.join(', ')}` : '';
+  }
 
   async function useSheet(file: File) {
     try {
@@ -380,8 +390,9 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
         : extractEmails(await file.text());
       if (!found.length) return say(`No email addresses found in ${file.name}.`, 'error');
       recipients.value = found.join('\n');
+      showSkipped([]);
       updateCount();
-      say(`${found.length} email address${found.length === 1 ? '' : 'es'} found in ${file.name}. Check the list before making the draft.`, 'ok');
+      say(`${found.length} email address${found.length === 1 ? '' : 'es'} found in ${file.name}. Anyone who already got this email is left out when you make the draft.`, 'ok');
     } catch (err) {
       say(err instanceof Error ? err.message : 'That file could not be read.', 'error');
     }
@@ -457,27 +468,39 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   });
 
   async function draft(test: boolean) {
-    const people = updateCount();
-    // Only the real draft asks first: a test reaches no participant.
-    if (
-      !test &&
-      !(await ask(
-        `Make a Gmail draft for ${people.length} participant${people.length === 1 ? '' : 's'} (BCC)? Nothing is sent until you send it from Gmail.`,
-        `Create draft for ${people.length}`
-      ))
-    )
-      return;
+    let people = updateCount();
+    const again = $<HTMLInputElement>('pe-again').checked;
     const buttons = [$<HTMLButtonElement>('pe-test'), $<HTMLButtonElement>('pe-draft')];
     buttons.forEach((b) => (b.disabled = true));
-    say(test ? 'Saving and making the test draft…' : 'Saving and making the draft…', 'busy');
+    say(test ? 'Saving and making the test draft…' : again ? 'Saving…' : 'Saving and checking who already got this email…', 'busy');
     try {
       const ev = await save(true);
       if (!ev) return;
+      // Only the real draft asks first: a test reaches no participant.
+      if (!test) {
+        let left = '';
+        showSkipped([]);
+        if (!again) {
+          const check = await api(`/${ev.slug}/check`, { method: 'POST', body: JSON.stringify({ recipients: people }) });
+          people = check.fresh;
+          showSkipped(check.contacted);
+          const n = check.contacted.length;
+          if (!people.length)
+            return say(`No draft made: everyone on this list (${n}) already got this email, or is in a draft waiting in Gmail.`, 'ok');
+          if (n) left = ` ${n} on the list already got this email, or ${n === 1 ? 'is' : 'are'} in a draft waiting in Gmail, and ${n === 1 ? 'is' : 'are'} left out.`;
+        }
+        const yes = await ask(
+          `Make a Gmail draft for ${people.length} participant${people.length === 1 ? '' : 's'} (BCC)?${left} Nothing is sent until you send it from Gmail.`,
+          `Create draft for ${people.length}`
+        );
+        if (!yes) return;
+        say('Making the draft…', 'busy');
+      }
       const res = await api(`/${ev.slug}/draft`, { method: 'POST', body: JSON.stringify(test ? { test: true } : { recipients: people }) });
       say(
         test
           ? `Test draft made, to ${res.to}. Find it in Gmail → Drafts (account that sends as bookings@), send it to yourself and check it.`
-          : `Draft made for ${res.count} participants. Open Gmail → Drafts, check it, and send it.`,
+          : `Draft made for ${res.count} participant${res.count === 1 ? '' : 's'}. Open Gmail → Drafts, check it, and send it.`,
         'ok'
       );
     } catch (err) {
@@ -503,6 +526,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     for (const k of FIELDS) field(k).value = ev ? (ev[k] ?? '') : k === 'checklist' ? DEFAULT_CHECKLIST.join('\n') : '';
     slugInput.readOnly = !!ev;
     recipients.value = '';
+    showSkipped([]);
     updateCount();
     showBanner();
     render();
@@ -615,6 +639,15 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   }
   .pe-note {
     margin: 6px 0;
+  }
+  .pe-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 8px 0;
+  }
+  #pe-skipped {
+    overflow-wrap: anywhere;
   }
   .pe-link {
     color: var(--green);

@@ -8,6 +8,7 @@
  *   PUT    /gardeners-area/api/events/<slug>        save (create or replace)
  *   DELETE /gardeners-area/api/events/<slug>        remove (its .ics and banner links stop working)
  *   POST   /gardeners-area/api/events/<slug>/draft  make the Gmail draft  { recipients: [...] } or { test: true }
+ *   POST   /gardeners-area/api/events/<slug>/check  who of { recipients: [...] } already got the email
  *
  * Events live in the CARDS KV namespace (key `event:<slug>`, banner bytes
  * `event-banner:<slug>`). Participants' addresses are never stored: they come
@@ -100,7 +101,7 @@ export async function handleEvents(request, env, url) {
 
   const [slug, action] = rest.replace(/^\//, '').replace(/\/$/, '').split('/');
   if (!SLUG_RE.test(slug ?? '')) return json({ error: 'invalid address' }, 400);
-  if (action && action !== 'draft') return json({ error: 'not found' }, 404);
+  if (action && action !== 'draft' && action !== 'check') return json({ error: 'not found' }, 404);
 
   if (request.method === 'GET' && !action) {
     const ev = await env.CARDS.get(key(slug), 'json');
@@ -125,6 +126,7 @@ export async function handleEvents(request, env, url) {
   }
 
   if (action === 'draft') return makeDraft(env, slug, input, user);
+  if (action === 'check') return checkContacted(env, slug, input);
 
   const result = validateEvent(input);
   if ('error' in result) return json({ error: result.error }, 400);
@@ -153,26 +155,70 @@ function save(env, ev) {
   });
 }
 
+/** The participants in a request, tidied: { recipients } or { error }. */
+function readRecipients(input) {
+  const raw = Array.isArray(input.recipients) ? input.recipients : [];
+  const recipients = [...new Set(raw.map((r) => String(r).trim().toLowerCase()))];
+  const bad = recipients.filter((r) => !isEmail(r));
+  if (bad.length) return { error: `Not an email address: ${bad.slice(0, 3).join(', ')}` };
+  if (!recipients.length) return { error: 'Add the participants first.' };
+  if (recipients.length > MAX_RECIPIENTS) return { error: `At most ${MAX_RECIPIENTS} participants per email.` };
+  return { recipients };
+}
+
+/** Asks the Apps Script mailer: { answer }, or { error, status } in words for the editor. */
+async function askMailer(env, body) {
+  if (!env.CARD_MAIL_URL || !env.CARD_MAIL_SECRET) {
+    return { status: 503, error: 'The mailer is not set up yet (CARD_MAIL_URL / CARD_MAIL_SECRET).' };
+  }
+  const res = await fetch(env.CARD_MAIL_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ secret: env.CARD_MAIL_SECRET, ...body }),
+  });
+  const answer = await res.json().catch(() => ({}));
+  if (res.ok && answer.ok) return { answer };
+  console.error('mailer', Object.keys(body)[0], res.status, answer.error);
+  return {
+    status: 502,
+    error:
+      answer.error === 'no messages'
+        ? 'The mailer is an older version: publish a new version of CardMailer.gs.'
+        : `The mailer could not do it: ${answer.error ?? `answer ${res.status}`}.`,
+  };
+}
+
+/**
+ * Splits the participants into those who already got this event's email (sent,
+ * or in a draft still waiting in Gmail) and those who didn't. Gmail itself is
+ * the record, so nothing is stored here.
+ */
+async function checkContacted(env, slug, input) {
+  const { recipients, error } = readRecipients(input);
+  if (error) return json({ error }, 400);
+  const asked = await askMailer(env, { contacted: { slug } });
+  if (asked.error) return json({ error: asked.error }, asked.status);
+  const known = new Set(asked.answer.addresses);
+  return json({
+    fresh: recipients.filter((r) => !known.has(r)),
+    contacted: recipients.filter((r) => known.has(r)),
+  });
+}
+
 /**
  * Renders the email and asks the mailer for a Gmail draft. A test goes only to
  * the signed-in team member, with [TEST] in the subject and no BCC.
  */
 async function makeDraft(env, slug, input, user) {
-  if (!env.CARD_MAIL_URL || !env.CARD_MAIL_SECRET) {
-    return json({ error: 'The mailer is not set up yet (CARD_MAIL_URL / CARD_MAIL_SECRET).' }, 503);
-  }
   const ev = await env.CARDS.get(key(slug), 'json');
   if (!ev) return json({ error: 'Save the event first.' }, 404);
 
   const test = input.test === true;
   let recipients = [];
   if (!test) {
-    const raw = Array.isArray(input.recipients) ? input.recipients : [];
-    recipients = [...new Set(raw.map((r) => String(r).trim().toLowerCase()))];
-    const bad = recipients.filter((r) => !isEmail(r));
-    if (bad.length) return json({ error: `Not an email address: ${bad.slice(0, 3).join(', ')}` }, 400);
-    if (!recipients.length) return json({ error: 'Add the participants first.' }, 400);
-    if (recipients.length > MAX_RECIPIENTS) return json({ error: `At most ${MAX_RECIPIENTS} participants per email.` }, 400);
+    const read = readRecipients(input);
+    if (read.error) return json({ error: read.error }, 400);
+    recipients = read.recipients;
   }
 
   const email = eventEmail(ev);
@@ -180,24 +226,8 @@ async function makeDraft(env, slug, input, user) {
     ? { to: user, bcc: [], subject: `[TEST] ${email.subject}`, html: email.html, text: email.text }
     : { bcc: recipients, subject: email.subject, html: email.html, text: email.text };
 
-  const res = await fetch(env.CARD_MAIL_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ secret: env.CARD_MAIL_SECRET, draft }),
-  });
-  const answer = await res.json().catch(() => ({}));
-  if (!res.ok || !answer.ok) {
-    console.error('mailer draft', res.status, answer.error);
-    const old = answer.error === 'no messages';
-    return json(
-      {
-        error: old
-          ? 'The mailer is an older version without drafts: publish a new version of CardMailer.gs.'
-          : `The mailer made no draft: ${answer.error ?? `answer ${res.status}`}.`,
-      },
-      502
-    );
-  }
+  const asked = await askMailer(env, { draft });
+  if (asked.error) return json({ error: asked.error }, asked.status);
 
   // Only when and how many: the addresses themselves are not kept.
   ev.drafts = [...(ev.drafts ?? []), { at: new Date().toISOString(), test, count: recipients.length }].slice(-10);

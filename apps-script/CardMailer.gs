@@ -24,6 +24,7 @@
  *
  * It also makes the Gmail drafts of the participant emails
  * (/gardeners-area/emails): body.draft instead of body.messages, see createDraft_.
+ * And it tells who already got one (body.contacted), see contacted_.
  *
  * "Anyone" can reach the URL, but without the secret nothing is sent.
  */
@@ -38,6 +39,7 @@ function doPost(e) {
     var secret = PropertiesService.getScriptProperties().getProperty('CARD_MAIL_SECRET');
     if (!secret || !sameText_(String(body.secret || ''), secret)) return reply_({ ok: false, error: 'unauthorized' });
     if (body.draft) return reply_(createDraft_(body.draft));
+    if (body.contacted) return reply_(contacted_(body.contacted));
 
     var messages = body.messages || [];
     if (!messages.length || messages.length > MAX_MESSAGES) return reply_({ ok: false, error: 'no messages' });
@@ -98,6 +100,36 @@ function createDraft_(d) {
   if (bcc.length) options.bcc = bcc.join(',');
   var draft = GmailApp.createDraft(to, String(d.subject || ''), String(d.text || ''), options);
   return { ok: true, draftId: draft.getId(), messageId: draft.getMessage().getId(), recipients: bcc.length };
+}
+
+/**
+ * Who already got an event's participant email: the addresses on every message
+ * from bookings@ to itself (that is how createDraft_ addresses them) whose body
+ * links the event's calendar file. Read from Sent and from drafts still waiting,
+ * so nothing has to be stored, and editing the subject in Gmail doesn't matter.
+ * [TEST] drafts don't count.
+ */
+function contacted_(c) {
+  var slug = String(c.slug || '');
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) return { ok: false, error: 'invalid event' };
+  var link = '/event/' + slug + '.ics';
+  var query = '(in:sent OR in:drafts) from:' + FROM + ' to:' + FROM;
+  var found = {};
+  for (var start = 0; ; start += 100) {
+    var threads = GmailApp.search(query, start, 100);
+    GmailApp.getMessagesForThreads(threads).forEach(function (messages) {
+      messages.forEach(function (m) {
+        if (m.isInTrash() || m.getFrom().toLowerCase().indexOf(FROM) < 0) return;
+        if (m.getSubject().indexOf('[TEST]') === 0 || m.getBody().indexOf(link) < 0) return;
+        var all = [m.getTo(), m.getCc(), m.getBcc()].join(',').toLowerCase();
+        (all.match(/[^\s@<>"',;:()]+@[^\s@<>"',;:()]+\.[a-z]{2,}/g) || []).forEach(function (a) {
+          found[a] = true;
+        });
+      });
+    });
+    if (threads.length < 100) break;
+  }
+  return { ok: true, addresses: Object.keys(found) };
 }
 
 function reply_(obj) {
