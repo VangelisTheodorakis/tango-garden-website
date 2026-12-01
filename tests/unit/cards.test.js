@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import QRCode from 'qrcode';
 import { cardMarkup, cardPage, validateCard } from '../../workers/gardeners-api/cards.js';
 import { qrSvg } from '../../src/lib/qr-style.js';
+import { giftCards } from '../../src/data/giftCards.js';
 
 // The cards API sits behind the same Access check as the dashboard; that check
 // has its own tests (gardeners-report.test.js). Here: signed in unless a test
@@ -294,6 +295,26 @@ describe('invoice and card emails', () => {
     expect(env.CARDS.store.has('invoice:TG-GIFTCARD-001')).toBe(true);
     expect((await call(env, '/card/for-my-jini/qr.png')).status).toBe(404);
     expect((await call(env, '/card/for-my-jini/front.png')).status).toBe(404);
+    vi.unstubAllGlobals();
+  });
+
+  it('puts the student price on the invoice', async () => {
+    const posted = [];
+    const env = mailEnv(async (url, init) => {
+      posted.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ ok: true }));
+    });
+    const saved = await (await put(env, { ...order, product: 'practica-4-student' })).json();
+    expect(saved.card.detailsUrl).toBe('/pages/you-ve-got-tango#practica-4');
+    expect((await send(env, 'for-my-jini', { invoice: true })).status).toBe(200);
+    const [invoice] = posted[0].messages;
+    const reduced = giftCards.find((g) => g.slug === 'practica-4').reduced;
+    for (const html of [invoice.html, invoice.pdf.html]) {
+      expect(html).toContain('Garden Practica, 4-Practica Pass, student / 28 or under');
+      expect(html).toContain(`€${reduced}.00`);
+      expect(html).not.toContain('€40.00');
+    }
+    expect(invoice.html).toContain('16 weeks for the 4 practicas');
     vi.unstubAllGlobals();
   });
 

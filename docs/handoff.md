@@ -201,7 +201,7 @@ count can't be undone (see open items).
      app on `/gardeners-area` covers sub-paths; if it doesn't, add `gardeners-area/cards` to it.
 - Jini's first card (`/pages/for-my-jini`) is a static page from before the editor; it stays as is.
 - **Order and emails:** each card can carry the buyer and recipient names, the gift (2/4 practicas
-  or the 1-/4-Class Pass, prices from `src/data/giftCards.js`), an invoice email and a card
+  or the 1-/4-Class Pass, each at the normal or the student price, prices from `src/data/giftCards.js`), an invoice email and a card
   email (they can be different people). Private: never on the card page. On publish the editor
   can send the **invoice** (email + PDF) to the buyer and the **card email** (link + QR PNG) to the
   recipient. Templates: `src/lib/card-emails.js` (same look as the registration email).

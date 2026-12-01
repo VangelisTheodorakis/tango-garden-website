@@ -60,7 +60,7 @@ export const EMPTY_CARD = {
   detailsUrl: '/pages/you-ve-got-tango',
   senderName: '',
   recipientName: '',
-  /** A gift card slug from src/data/giftCards.js, or '' for no invoice. */
+  /** A key of PRODUCTS: a gift card slug, plus "-student" at the student price. */
   product: '',
   paid: true,
   invoiceEmail: '',
@@ -108,7 +108,7 @@ export function validateCard(input) {
 /** The button under the opened card: that gift's part of the You've Got Tango page. */
 export function giftLink(product) {
   return product
-    ? { detailsLabel: 'See your gift', detailsUrl: `/pages/you-ve-got-tango#${product}` }
+    ? { detailsLabel: 'See your gift', detailsUrl: `/pages/you-ve-got-tango#${PRODUCTS[product]?.gift ?? product}` }
     : { detailsLabel: '', detailsUrl: '' };
 }
 

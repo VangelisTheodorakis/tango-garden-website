@@ -71,7 +71,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
             <span>Gift *</span>
             <select name="product" required>
               <option value="">Choose the gift</option>
-              {Object.entries(PRODUCTS).map(([slug, p]) => <option value={slug}>{p.name}: €{p.price}</option>)}
+              {Object.entries(PRODUCTS).map(([slug, p]) => <option value={slug}>€{p.price} · {p.label}</option>)}
             </select>
           </label>
           <div class="ce-pair">
@@ -463,7 +463,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
       list.innerHTML = published.length
         ? published
             .map((c) => {
-              const gift = c.product ? PRODUCTS[c.product as keyof typeof PRODUCTS]?.name ?? c.product : '';
+              const gift = c.product ? PRODUCTS[c.product]?.name ?? c.product : '';
               const emails = [
                 c.sent?.invoice ? `Invoice ${esc(c.invoice ?? '')} sent` : '',
                 c.sent?.card ? 'Card sent' : '',
@@ -614,7 +614,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
   const feedCache: Record<string, Promise<{ events: { date: string; time: string }[] }>> = {};
   let autoFooter = '';
   async function defaultFooter(product: string) {
-    const gift = giftCards.find((g) => g.slug === product);
+    const gift = giftCards.find((g) => g.slug === PRODUCTS[product]?.gift);
     if (!gift) return '';
     const url = gift.kind === 'classes' ? '/assets/data/regular-classes.json' : '/assets/data/practicas.json';
     feedCache[url] ??= fetch(url).then((r) => r.json());

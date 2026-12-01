@@ -23,9 +23,20 @@ export const SELLER = {
 
 const SITE = 'https://tangogarden.de';
 
-/** The gift cards that can go on an invoice, keyed by slug. */
+/**
+ * What can go on an invoice: each gift card at the normal price (key = its slug)
+ * and at the student price (key = slug + "-student"). `gift` is the gift card's slug, `label` the short name in the editor's dropdown.
+ * @type {Record<string, { gift: string, name: string, label: string, price: number }>}
+ */
 export const PRODUCTS = Object.fromEntries(
-  giftCards.map((g) => [g.slug, { name: `${g.en.title}, ${g.en.subtitle}`, price: g.price }])
+  giftCards.flatMap((g) => {
+    const name = `${g.en.title}, ${g.en.subtitle}`;
+    const student = ', student / 28 or under';
+    return [
+      [g.slug, { gift: g.slug, name, label: g.en.subtitle, price: g.price }],
+      [`${g.slug}-student`, { gift: g.slug, name: `${name}${student}`, label: g.en.subtitle + student, price: g.reduced }],
+    ];
+  })
 );
 
 function esc(value) {
@@ -178,7 +189,7 @@ ${giftSteps(invoice).map((s) => `                    <li>${s}</li>`).join('\n')}
 function giftSteps(invoice) {
   const who = invoice.recipient ? esc(invoice.recipient) : 'they';
   const whose = invoice.recipient ? `${esc(invoice.recipient)}'s` : 'The';
-  const gift = giftCards.find((g) => g.slug === invoice.product);
+  const gift = giftCards.find((g) => g.slug === PRODUCTS[invoice.product]?.gift);
   const steps = [];
   if (invoice.card) {
     const url = `${SITE}/card/${invoice.card}`;
