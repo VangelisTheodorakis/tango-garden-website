@@ -231,6 +231,8 @@ count can't be undone (see open items).
   event's email (`contacted_`: messages bookings@ → bookings@ in Sent or Drafts that link
   `/event/<slug>.ics`) and makes the draft only for the others. Gmail is the record; nothing is
   stored. If the check fails, no draft is made. A draft deleted in Gmail no longer counts.
+  The hand-made ESN email (28 Nov 2026) counts for an event saved with the link
+  `esn-tango-class-13-dec`, the name of its calendar file.
   "Also include people who already got this email" skips the check (e.g. a change of time).
 - **Stored:** the event (no participant data) in the CARDS KV namespace (`event:<slug>`) and its
   banner (`event-banner:<slug>`). Only when and how many drafts were made is kept, never the

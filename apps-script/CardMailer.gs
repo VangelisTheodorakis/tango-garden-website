@@ -107,13 +107,15 @@ function createDraft_(d) {
  * from bookings@ to itself (that is how createDraft_ addresses them) whose body
  * links the event's calendar file. Read from Sent and from drafts still waiting,
  * so nothing has to be stored, and editing the subject in Gmail doesn't matter.
+ * Emails made by hand count too if their subject says "You're in" and they link
+ * <slug>.ics (ESN, Dec 2026: /calendar/esn-tango-class-13-dec.ics).
  * [TEST] drafts don't count.
  */
 function contacted_(c) {
   var slug = String(c.slug || '');
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) return { ok: false, error: 'invalid event' };
-  var link = '/event/' + slug + '.ics';
-  var query = '(in:sent OR in:drafts) from:' + FROM + ' to:' + FROM;
+  var link = '/' + slug + '.ics';
+  var query = '(in:sent OR in:drafts) from:' + FROM + ' (to:' + FROM + ' OR subject:"You\'re in")';
   var found = {};
   for (var start = 0; ; start += 100) {
     var threads = GmailApp.search(query, start, 100);
