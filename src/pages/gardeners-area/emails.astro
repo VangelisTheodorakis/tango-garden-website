@@ -357,6 +357,17 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   });
 
   // ---- Participants ----
+  let contacted: string[] = []; // of the list, who already got this event's email (from the last check)
+  const again = $<HTMLInputElement>('pe-again');
+
+  /** Asks Gmail (through the Worker and the mailer) who on the list already got this event's email. */
+  async function checkContacted(slug: string, people: string[]) {
+    const check = await api(`/${slug}/check`, { method: 'POST', body: JSON.stringify({ recipients: people }) });
+    contacted = check.contacted;
+    updateCount();
+    return check as { fresh: string[]; contacted: string[] };
+  }
+
   function updateCount() {
     const lines = recipients.value.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
     const good = extractEmails(lines.filter(isEmail));
@@ -366,22 +377,23 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     if (lines.length - bad.length > good.length) parts.push(`${lines.length - bad.length - good.length} duplicate(s) left out`);
     if (bad.length) parts.push(`not an email address: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}`);
     if (good.length > MAX_RECIPIENTS) parts.push(`at most ${MAX_RECIPIENTS} per email`);
-    count.textContent = parts.join(' · ');
     count.classList.toggle('is-error', bad.length > 0 || good.length > MAX_RECIPIENTS);
     const btn = $<HTMLButtonElement>('pe-draft');
-    btn.disabled = !good.length || bad.length > 0 || good.length > MAX_RECIPIENTS;
-    btn.textContent = good.length ? `Create draft for ${good.length}` : 'Create draft';
+    const left = again.checked ? 0 : contacted.length;
+    if (contacted.length) parts.push(`${contacted.length} already got this email`, `${good.length - contacted.length} new`);
+    count.textContent = parts.join(' · ');
+    btn.disabled = good.length <= left || bad.length > 0 || good.length > MAX_RECIPIENTS;
+    btn.textContent = good.length > left ? `Create draft for ${good.length - left}` : good.length ? 'No one new' : 'Create draft';
+    const skipped = $('pe-skipped');
+    skipped.hidden = !left;
+    skipped.textContent = left ? `Left out: ${contacted.join(', ')}` : '';
     return good;
   }
   recipients.addEventListener('input', () => {
-    showSkipped([]);
+    contacted = [];
     updateCount();
   });
-  function showSkipped(list: string[]) {
-    const el = $('pe-skipped');
-    el.hidden = !list.length;
-    el.textContent = list.length ? `Already got it, left out (${list.length}): ${list.join(', ')}` : '';
-  }
+  again.addEventListener('change', updateCount);
 
   async function useSheet(file: File) {
     try {
@@ -390,9 +402,18 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
         : extractEmails(await file.text());
       if (!found.length) return say(`No email addresses found in ${file.name}.`, 'error');
       recipients.value = found.join('\n');
-      showSkipped([]);
-      updateCount();
-      say(`${found.length} email address${found.length === 1 ? '' : 'es'} found in ${file.name}. Anyone who already got this email is left out when you make the draft.`, 'ok');
+      contacted = [];
+      const people = updateCount();
+      let result = `${found.length} email address${found.length === 1 ? '' : 'es'} found in ${file.name}.`;
+      // An event that was never saved has no earlier email to check for.
+      if (saved && !LOCAL && people.length <= MAX_RECIPIENTS) {
+        say(`${result} Checking who already got this email…`, 'busy');
+        const { fresh, contacted: had } = await checkContacted(saved.slug, people);
+        result += had.length
+          ? ` ${had.length} already got this email, ${fresh.length} ${fresh.length === 1 ? 'is' : 'are'} new.`
+          : ' No one on this list has had the email of this event yet.';
+      }
+      say(result, 'ok');
     } catch (err) {
       say(err instanceof Error ? err.message : 'That file could not be read.', 'error');
     }
@@ -469,21 +490,18 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
 
   async function draft(test: boolean) {
     let people = updateCount();
-    const again = $<HTMLInputElement>('pe-again').checked;
     const buttons = [$<HTMLButtonElement>('pe-test'), $<HTMLButtonElement>('pe-draft')];
     buttons.forEach((b) => (b.disabled = true));
-    say(test ? 'Saving and making the test draft…' : again ? 'Saving…' : 'Saving and checking who already got this email…', 'busy');
+    say(test ? 'Saving and making the test draft…' : again.checked ? 'Saving…' : 'Saving and checking who already got this email…', 'busy');
     try {
       const ev = await save(true);
       if (!ev) return;
       // Only the real draft asks first: a test reaches no participant.
       if (!test) {
         let left = '';
-        showSkipped([]);
-        if (!again) {
-          const check = await api(`/${ev.slug}/check`, { method: 'POST', body: JSON.stringify({ recipients: people }) });
+        if (!again.checked) {
+          const check = await checkContacted(ev.slug, people);
           people = check.fresh;
-          showSkipped(check.contacted);
           const n = check.contacted.length;
           if (!people.length)
             return say(`No draft made: everyone on this list (${n}) already got this email, or is in a draft waiting in Gmail.`, 'ok');
@@ -526,7 +544,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     for (const k of FIELDS) field(k).value = ev ? (ev[k] ?? '') : k === 'checklist' ? DEFAULT_CHECKLIST.join('\n') : '';
     slugInput.readOnly = !!ev;
     recipients.value = '';
-    showSkipped([]);
+    contacted = [];
     updateCount();
     showBanner();
     render();
@@ -645,6 +663,11 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     align-items: flex-start;
     gap: 8px;
     margin: 8px 0;
+  }
+  .pe .pe-check input[type="checkbox"] {
+    flex: none;
+    width: auto;
+    margin-top: 0.3em;
   }
   #pe-skipped {
     overflow-wrap: anywhere;

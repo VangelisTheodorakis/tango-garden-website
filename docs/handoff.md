@@ -227,7 +227,7 @@ count can't be undone (see open items).
   (`src/lib/xlsx-cells.js`, no library) and only the addresses found go on. "Test draft to me"
   makes a `[TEST]` draft to the signed-in team member; "Create draft" makes the real one
   (To bookings@, participants BCC, at most 450).
-- **A second list for the same event:** "Create draft" first asks the mailer who already got this
+- **A second list for the same event:** an upload (and "Create draft" again) asks the mailer who already got this
   event's email (`contacted_`: messages bookings@ → bookings@ in Sent or Drafts that link
   `/event/<slug>.ics`) and makes the draft only for the others. Gmail is the record; nothing is
   stored. If the check fails, no draft is made. A draft deleted in Gmail no longer counts.
