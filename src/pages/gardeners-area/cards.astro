@@ -705,8 +705,18 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     font-size: 0.9rem;
   }
   .ce-link {
-    color: var(--green);
+    padding: 10px 20px;
+    border-radius: 999px;
+    background: var(--green);
+    color: #fff;
     font-weight: 600;
+    font-size: 0.95rem;
+    text-decoration: none;
+    transition: background 0.2s ease;
+  }
+  .ce-link:hover,
+  .ce-link:focus-visible {
+    background: #a85a2c;
   }
   .ce-status {
     min-height: 1.5em;

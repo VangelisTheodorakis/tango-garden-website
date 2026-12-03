@@ -52,21 +52,12 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     <section class="pe-panel" id="pe-list" aria-labelledby="pe-list-h">
       <div class="pe-panel-head">
         <h2 id="pe-list-h">Events</h2>
-        <div class="pe-list-tools">
-          <label class="pe-sort">Sort
-            <select id="pe-sort">
-              <option value="date-desc">Date, newest first</option>
-              <option value="date-asc">Date, oldest first</option>
-              <option value="name">Name, A–Z</option>
-            </select>
-          </label>
-          <button type="button" class="pe-btn pe-primary" id="pe-new">+ New event</button>
-        </div>
+        <button type="button" class="pe-btn pe-primary" id="pe-new">+ New event</button>
       </div>
       <div class="pe-table-wrap">
         <table class="pe-table">
           <thead>
-            <tr><th>Event</th><th>Date</th><th>Drafts</th><th><span class="pe-sr">Actions</span></th></tr>
+            <tr><th data-sort="name"><button type="button" class="pe-sort">Event <span aria-hidden="true"></span></button></th><th data-sort="date"><button type="button" class="pe-sort">Date <span aria-hidden="true"></span></button></th><th>Drafts</th><th><span class="pe-sr">Actions</span></th></tr>
           </thead>
           <tbody id="pe-events"></tbody>
         </table>
@@ -85,7 +76,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
             <small>For the calendar file and banner. Fills in from the title; can't change once saved.</small>
           </label>
           <div class="pe-trio">
-            <label class="pe-field"><span>Date *</span><input name="date" type="date" required /></label>
+            <label class="pe-field"><span>Date *</span><input id="pe-date" type="text" inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" autocomplete="off" required /><input name="date" type="hidden" /></label>
             <label class="pe-field"><span>Start *</span><input name="start" type="time" required /></label>
             <label class="pe-field"><span>End *</span><input name="end" type="time" required /></label>
           </div>
@@ -301,10 +292,26 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     $('pe-intro-hint').textContent = 'Empty = the suggestion shown.';
   }
 
+  // The date is typed as dd/mm/yyyy; the event keeps it as yyyy-mm-dd (hidden field "date").
+  const dateInput = $<HTMLInputElement>('pe-date');
+  function readDate() {
+    const m = dateInput.value.trim().match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+    const iso = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+    const d = new Date(`${iso}T00:00:00Z`);
+    field('date').value = iso && d.toISOString().slice(0, 10) === iso ? iso : '';
+    dateInput.setCustomValidity(dateInput.value.trim() && !field('date').value ? 'Write the date as dd/mm/yyyy' : '');
+  }
+  function showDate() {
+    const [y, m, d] = field('date').value.split('-');
+    dateInput.value = d ? `${d}/${m}/${y}` : '';
+    dateInput.setCustomValidity('');
+  }
+
   form.addEventListener('input', (e) => {
     const t = e.target as HTMLInputElement;
+    if (t === dateInput) readDate();
     if (t.name === 'slug') slugTouched = true;
-    if (copying && !slugTouched && (t.name === 'title' || t.name === 'date')) slugInput.value = copySlug();
+    if (copying && !slugTouched && (t.name === 'title' || t === dateInput)) slugInput.value = copySlug();
     else if (t.name === 'title' && !slugTouched && !saved) slugInput.value = slugify(t.value);
     render();
   });
@@ -560,6 +567,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     copying = false;
     form.reset();
     for (const k of FIELDS) field(k).value = ev ? (ev[k] ?? '') : k === 'checklist' ? DEFAULT_CHECKLIST.join('\n') : '';
+    showDate();
     slugInput.readOnly = !!ev;
     recipients.value = '';
     contacted = [];
@@ -583,6 +591,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     openEditor(null);
     for (const k of FIELDS) field(k).value = source[k] ?? '';
     field('date').value = '';
+    showDate();
     copying = true;
     slugInput.value = copySlug();
     render();
@@ -599,7 +608,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
         // No banner then; one can still be added by hand.
       }
     }
-    field('date').focus();
+    dateInput.focus();
   }
 
   const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -623,21 +632,33 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   }
 
   let listed: Listed[] = [];
-  const sort = $<HTMLSelectElement>('pe-sort');
-  sort.value = localStorage.getItem('pe-sort') ?? 'date-desc';
-  sort.addEventListener('change', () => {
-    localStorage.setItem('pe-sort', sort.value);
-    showList();
-  });
+  // Click "Event" or "Date" to sort by it; click again to turn the order around.
+  const [savedKey, savedDir] = (localStorage.getItem('pe-sort') ?? '').split(':');
+  let sortKey: 'name' | 'date' = savedKey === 'name' ? 'name' : 'date';
+  let sortDir: 1 | -1 = savedDir === '1' ? 1 : savedDir === '-1' ? -1 : sortKey === 'date' ? -1 : 1;
+  const sortHeads = [...document.querySelectorAll<HTMLElement>('#pe-list th[data-sort]')];
+  for (const th of sortHeads) {
+    th.querySelector('button')!.addEventListener('click', () => {
+      const key = th.dataset.sort as 'name' | 'date';
+      sortDir = key === sortKey ? (sortDir === 1 ? -1 : 1) : key === 'date' ? -1 : 1;
+      sortKey = key;
+      localStorage.setItem('pe-sort', `${sortKey}:${sortDir}`);
+      showList();
+    });
+  }
 
   function showList() {
     const list = $('pe-events');
     const name = (e: Listed) => (e.title ?? e.slug).toLowerCase();
-    const events = [...listed].sort((a, b) =>
-      sort.value === 'name'
-        ? name(a).localeCompare(name(b), 'de')
-        : (sort.value === 'date-asc' ? 1 : -1) * String(a.date ?? '').localeCompare(String(b.date ?? ''))
+    const events = [...listed].sort(
+      (a, b) => sortDir * (sortKey === 'name' ? name(a).localeCompare(name(b), 'de') : String(a.date ?? '').localeCompare(String(b.date ?? '')))
     );
+    for (const th of sortHeads) {
+      const on = th.dataset.sort === sortKey;
+      th.setAttribute('aria-sort', on ? (sortDir === 1 ? 'ascending' : 'descending') : 'none');
+      th.querySelector('span')!.textContent = on ? (sortDir === 1 ? '▲' : '▼') : '▲▼';
+      th.classList.toggle('is-sorted', on);
+    }
     list.innerHTML = events.length
       ? events
           .map((e) => {
@@ -745,8 +766,18 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     overflow-wrap: anywhere;
   }
   .pe-link {
-    color: var(--green);
+    padding: 10px 20px;
+    border-radius: 999px;
+    background: var(--green);
+    color: #fff;
     font-weight: 600;
+    font-size: 0.95rem;
+    text-decoration: none;
+    transition: background 0.2s ease;
+  }
+  .pe-link:hover,
+  .pe-link:focus-visible {
+    background: #a85a2c;
   }
   .pe-status {
     min-height: 1.5em;
@@ -840,26 +871,31 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   .pe-grid[hidden] {
     display: none;
   }
-  .pe-list-tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-  }
   .pe-sort {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.88rem;
-    color: #6b6b5a;
-  }
-  .pe-sort select {
     font: inherit;
-    color: #2a2a22;
-    padding: 6px 8px;
-    border: 1.5px solid #c9c3a4;
-    border-radius: 8px;
-    background: #fff;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    color: inherit;
+    font-weight: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pe-sort span {
+    font-size: 0.8em;
+    opacity: 0.5;
+  }
+  .is-sorted .pe-sort {
+    color: var(--green);
+  }
+  .is-sorted .pe-sort span {
+    opacity: 1;
+  }
+  .pe-sort:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
   }
   .pe-panel-head {
     display: flex;
