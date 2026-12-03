@@ -52,7 +52,16 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     <section class="pe-panel" id="pe-list" aria-labelledby="pe-list-h">
       <div class="pe-panel-head">
         <h2 id="pe-list-h">Events</h2>
-        <button type="button" class="pe-btn pe-primary" id="pe-new">+ New event</button>
+        <div class="pe-list-tools">
+          <label class="pe-sort">Sort
+            <select id="pe-sort">
+              <option value="date-desc">Date, newest first</option>
+              <option value="date-asc">Date, oldest first</option>
+              <option value="name">Name, A–Z</option>
+            </select>
+          </label>
+          <button type="button" class="pe-btn pe-primary" id="pe-new">+ New event</button>
+        </div>
       </div>
       <div class="pe-table-wrap">
         <table class="pe-table">
@@ -189,6 +198,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
 
   let saved: Ev | null = null; // the event as stored, when editing one
   let slugTouched = false;
+  let copying = false; // a new event filled in from another one: its link follows title + date
   let banner: { base64: string; dataUrl: string } | null = null; // a new image, not saved yet
   let removeBanner = false;
 
@@ -294,7 +304,8 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   form.addEventListener('input', (e) => {
     const t = e.target as HTMLInputElement;
     if (t.name === 'slug') slugTouched = true;
-    if (t.name === 'title' && !slugTouched && !saved) slugInput.value = slugify(t.value);
+    if (copying && !slugTouched && (t.name === 'title' || t.name === 'date')) slugInput.value = copySlug();
+    else if (t.name === 'title' && !slugTouched && !saved) slugInput.value = slugify(t.value);
     render();
   });
 
@@ -306,7 +317,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   }
 
   // ---- Banner: any image, made into a JPEG of at most 1120 px wide ----
-  async function toJpeg(file: File) {
+  async function toJpeg(file: Blob) {
     const bmp = await createImageBitmap(file);
     const w = Math.min(1120, bmp.width);
     const h = Math.round((bmp.height * w) / bmp.width);
@@ -469,11 +480,17 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     const body = { ...result.event, ...(banner ? { bannerJpeg: banner.base64 } : {}), ...(removeBanner ? { removeBanner: true } : {}) };
     if (!quiet) say('Saving the event…', 'busy');
     try {
+      // A new event must not take over the link of one that exists (saving would overwrite it).
+      if (!saved && (await api(`/${result.event.slug}`).then(() => true, () => false))) {
+        say(`tangogarden.de/event/${result.event.slug} is already used by another event. Give this one a different link.`, 'error');
+        return null;
+      }
       const { event } = await api(`/${result.event.slug}`, { method: 'PUT', body: JSON.stringify(body) });
       saved = { ...event, checklist: event.checklist.join('\n') };
       banner = null;
       removeBanner = false;
       slugInput.readOnly = true;
+      copying = false;
       showBanner();
       if (!quiet) say(`Event saved. Its calendar file is live at tangogarden.de/event/${event.slug}.ics`, 'ok');
       return saved;
@@ -540,6 +557,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     banner = null;
     removeBanner = false;
     slugTouched = !!ev;
+    copying = false;
     form.reset();
     for (const k of FIELDS) field(k).value = ev ? (ev[k] ?? '') : k === 'checklist' ? DEFAULT_CHECKLIST.join('\n') : '';
     slugInput.readOnly = !!ev;
@@ -551,6 +569,37 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     $('pe-list').hidden = true;
     $('pe-editor').hidden = false;
     window.scrollTo(0, 0);
+  }
+
+  /** A copy's link: the title plus the day, e.g. heilandt-tango-9-jan. */
+  function copySlug() {
+    const date = field('date').value;
+    const day = date ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)) : '';
+    return slugify(`${field('title').value} ${day}`);
+  }
+
+  /** A new event with everything of another one (banner too) except the date and the link. */
+  async function openCopy(source: Ev) {
+    openEditor(null);
+    for (const k of FIELDS) field(k).value = source[k] ?? '';
+    field('date').value = '';
+    copying = true;
+    slugInput.value = copySlug();
+    render();
+    say(`Copy of "${source.title}". Set the new date (the link follows it), change what else differs, then save.`);
+    if (source.banner) {
+      try {
+        const res = await fetch(`/event/${source.slug}/banner.jpg?v=${source.banner}`);
+        if (res.ok && copying) {
+          banner = await toJpeg(await res.blob());
+          showBanner();
+          render();
+        }
+      } catch {
+        // No banner then; one can still be added by hand.
+      }
+    }
+    field('date').focus();
   }
 
   const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -566,42 +615,65 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     }
     try {
       const { events } = (await api('')) as { events: Listed[] };
-      list.innerHTML = events.length
-        ? events
-            .map((e) => {
-              const drafts = e.drafts ?? [];
-              const real = drafts.filter((d) => !d.test);
-              const last = real[real.length - 1];
-              const tags = [
-                last ? `Draft for ${last.count} · ${esc(fmtDate(last.at.slice(0, 10)))}` : '',
-                drafts.some((d) => d.test) ? 'Test made' : '',
-              ].filter(Boolean);
-              const ics = `/event/${esc(e.slug)}.ics`;
-              return `<tr>
-                <td><strong>${esc(e.title ?? e.slug)}</strong><a href="${ics}" target="_blank" rel="noopener">${ics}</a></td>
-                <td class="pe-nowrap">${esc(fmtDate(e.date))}</td>
-                <td>${tags.length ? tags.map((t) => `<span class="pe-tag">${t}</span>`).join(' ') : '—'}</td>
-                <td class="pe-row-actions">
-                  <button type="button" class="pe-btn" data-edit="${esc(e.slug)}">Edit</button>
-                  <button type="button" class="pe-btn pe-danger" data-delete="${esc(e.slug)}" data-title="${esc(e.title ?? e.slug)}">Delete</button>
-                </td></tr>`;
-            })
-            .join('')
-        : note('No events yet. Make the first one with "+ New event".');
+      listed = events;
+      showList();
     } catch (err) {
       list.innerHTML = note((err as Error).message);
     }
   }
 
+  let listed: Listed[] = [];
+  const sort = $<HTMLSelectElement>('pe-sort');
+  sort.value = localStorage.getItem('pe-sort') ?? 'date-desc';
+  sort.addEventListener('change', () => {
+    localStorage.setItem('pe-sort', sort.value);
+    showList();
+  });
+
+  function showList() {
+    const list = $('pe-events');
+    const name = (e: Listed) => (e.title ?? e.slug).toLowerCase();
+    const events = [...listed].sort((a, b) =>
+      sort.value === 'name'
+        ? name(a).localeCompare(name(b), 'de')
+        : (sort.value === 'date-asc' ? 1 : -1) * String(a.date ?? '').localeCompare(String(b.date ?? ''))
+    );
+    list.innerHTML = events.length
+      ? events
+          .map((e) => {
+            const drafts = e.drafts ?? [];
+            const real = drafts.filter((d) => !d.test);
+            const last = real[real.length - 1];
+            const tags = [
+              last ? `Draft for ${last.count} · ${esc(fmtDate(last.at.slice(0, 10)))}` : '',
+              drafts.some((d) => d.test) ? 'Test made' : '',
+            ].filter(Boolean);
+            const ics = `/event/${esc(e.slug)}.ics`;
+            return `<tr>
+              <td><strong>${esc(e.title ?? e.slug)}</strong><a href="${ics}" target="_blank" rel="noopener">${ics}</a></td>
+              <td class="pe-nowrap">${esc(fmtDate(e.date))}</td>
+              <td>${tags.length ? tags.map((t) => `<span class="pe-tag">${t}</span>`).join(' ') : '—'}</td>
+              <td class="pe-row-actions">
+                <button type="button" class="pe-btn" data-edit="${esc(e.slug)}">Edit</button>
+                <button type="button" class="pe-btn" data-copy="${esc(e.slug)}">Copy</button>
+                <button type="button" class="pe-btn pe-danger" data-delete="${esc(e.slug)}" data-title="${esc(e.title ?? e.slug)}">Delete</button>
+              </td></tr>`;
+          })
+          .join('')
+      : `<tr><td class="pe-empty" colspan="4">No events yet. Make the first one with "+ New event".</td></tr>`;
+  }
+
   $('pe-events').addEventListener('click', async (e) => {
-    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-edit], button[data-delete]');
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-edit], button[data-copy], button[data-delete]');
     if (!btn) return;
-    const slug = btn.dataset.edit ?? btn.dataset.delete!;
+    const slug = btn.dataset.edit ?? btn.dataset.copy ?? btn.dataset.delete!;
     try {
-      if (btn.dataset.edit) {
+      if (btn.dataset.edit || btn.dataset.copy) {
         const { event } = await api(`/${slug}`);
+        const ev = { ...event, checklist: (event.checklist ?? []).join('\n') };
         say('');
-        openEditor({ ...event, checklist: (event.checklist ?? []).join('\n') });
+        if (btn.dataset.copy) openCopy(ev);
+        else openEditor(ev);
         return;
       }
       if (!(await ask(`Delete "${btn.dataset.title}"? Its calendar file and banner stop working, also in emails already sent.`, 'Delete', true))) return;
@@ -767,6 +839,27 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   .pe-panel[hidden],
   .pe-grid[hidden] {
     display: none;
+  }
+  .pe-list-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .pe-sort {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.88rem;
+    color: #6b6b5a;
+  }
+  .pe-sort select {
+    font: inherit;
+    color: #2a2a22;
+    padding: 6px 8px;
+    border: 1.5px solid #c9c3a4;
+    border-radius: 8px;
+    background: #fff;
   }
   .pe-panel-head {
     display: flex;
