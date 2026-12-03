@@ -34,7 +34,10 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
         <h1>Participant emails</h1>
         <p class="pe-sub">The confirmation email for an event, prepared as a Gmail draft from bookings@.</p>
       </div>
-      <a class="pe-link" href="/gardeners-area">← Dashboard</a>
+      <div class="pe-head-links">
+        <button type="button" class="pe-link" id="pe-to-list" hidden>← Events</button>
+        <a class="pe-link" href="/gardeners-area">← Dashboard</a>
+      </div>
     </header>
 
     <p class="pe-status" id="pe-status" role="status"></p>
@@ -576,6 +579,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     render();
     $('pe-list').hidden = true;
     $('pe-editor').hidden = false;
+    $('pe-to-list').hidden = false;
     window.scrollTo(0, 0);
   }
 
@@ -616,6 +620,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   async function loadList() {
     $('pe-list').hidden = false;
     $('pe-editor').hidden = true;
+    $('pe-to-list').hidden = true;
     const list = $('pe-events');
     const note = (text: string) => `<tr><td class="pe-empty" colspan="4">${esc(text)}</td></tr>`;
     if (LOCAL) {
@@ -711,10 +716,12 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     say('');
     openEditor(null);
   });
-  $('pe-back').addEventListener('click', () => {
-    say('');
-    loadList();
-  });
+  for (const id of ['pe-back', 'pe-to-list']) {
+    $(id).addEventListener('click', () => {
+      say('');
+      loadList();
+    });
+  }
 
   loadList();
 </script>
@@ -765,7 +772,18 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   #pe-skipped {
     overflow-wrap: anywhere;
   }
+  .pe-head-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pe-link[hidden] {
+    display: none;
+  }
   .pe-link {
+    font: inherit;
+    border: 0;
+    cursor: pointer;
     padding: 10px 20px;
     border-radius: 999px;
     background: var(--green);
