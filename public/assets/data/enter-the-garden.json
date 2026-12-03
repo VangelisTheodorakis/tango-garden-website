@@ -4,7 +4,10 @@
   "label_de": "Nächste kostenlose Stunde",
   "emptyMessage_de": "Neue Termine folgen bald",
   "events": [
+    { "date": "2026-12-11", "time": "19:30 – 21:00" },
     { "date": "2026-12-13", "time": "17:30 – 19:00" },
-    { "date": "2026-12-19", "time": "11:00 – 12:00" }
+    { "date": "2026-12-18", "time": "19:30 – 21:00" },
+    { "date": "2026-12-19", "time": "11:00 – 12:00" },
+    { "date": "2027-01-09", "time": "17:00 – 18:30" }
   ]
 }

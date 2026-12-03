@@ -38,6 +38,21 @@ export const classPagesDe = {
     waMessage: 'Hi! Ich habe eure kostenlosen Tango-Stunden auf der Website gesehen und habe eine Frage.',
     // Words for the dated classes in classPages.js, by id; dates, places and links stay there.
     events: {
+      'open-embrace-2026-12-11': {
+        name: 'Open Embrace: Kostenlose Tango-Argentino-Stunde + Meet & Greet',
+        place: 'Yoga Drop Studio, nahe Ebertplatz',
+        note: 'In unserem eigenen Studio. Nach der Stunde bleib noch auf ein entspanntes Meet & Greet mit Getränken und Snacks. Offen für alle.',
+      },
+      'open-embrace-2026-12-18': {
+        name: 'Open Embrace: Kostenlose Tango-Argentino-Stunde + Meet & Greet',
+        place: 'Yoga Drop Studio, nahe Ebertplatz',
+        note: 'In unserem eigenen Studio. Nach der Stunde bleib noch auf ein entspanntes Meet & Greet mit Getränken und Snacks. Offen für alle.',
+      },
+      'open-embrace-2027-01-09': {
+        name: 'Open Embrace: Kostenlose Tango-Argentino-Stunde + Meet & Greet',
+        place: 'Yoga Drop Studio, nahe Ebertplatz',
+        note: 'In unserem eigenen Studio. Nach der Stunde bleib noch auf ein entspanntes Meet & Greet mit Getränken und Snacks. Offen für alle.',
+      },
       'esn-koeln-2026-12-13': {
         name: 'ESN Köln × Tango Garden: Kostenlose Tango-Argentino-Stunde',
         place: 'UniSport Köln, kleine Halle',

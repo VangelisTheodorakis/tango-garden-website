@@ -49,6 +49,21 @@ export const classPages = [
     // browser, so it's safe to leave them here.
     events: [
       {
+        id: 'open-embrace-2026-12-11',
+        name: 'Open Embrace: Free Argentine Tango Class + Meet & Greet',
+        date: '2026-12-11',
+        start: '19:30',
+        end: '21:00',
+        place: 'Yoga Drop Studio, near Ebertplatz',
+        streetAddress: 'Thürmchenswall 21',
+        postalCode: '50668',
+        addressLocality: 'Köln',
+        mapUrl: 'https://www.google.com/maps/search/?api=1&query=Th%C3%BCrmchenswall+21%2C+50668+K%C3%B6ln',
+        note: 'In our own studio. After the class, stay for a relaxed meet & greet with drinks and snacks. Open to everyone.',
+        registerUrl:
+          'https://rausgegangen.de/en/events/open-embrace-free-argentine-tango-class-meet-greet-0/?utm_source=tangogarden.de&utm_medium=website&utm_campaign=open-embrace_2026-12-11',
+      },
+      {
         id: 'esn-koeln-2026-12-13',
         name: 'ESN Köln × Tango Garden: Free Argentine Tango Class',
         date: '2026-12-13',
@@ -60,6 +75,21 @@ export const classPages = [
         note: 'With ESN Köln. This class is for people under 30.',
         registerUrl:
           'https://rausgegangen.de/en/events/esn-koln-tango-garden-free-argentine-tango-class-0/?utm_source=tangogarden.de&utm_medium=website&utm_campaign=esn-koeln_2026-12-13',
+      },
+      {
+        id: 'open-embrace-2026-12-18',
+        name: 'Open Embrace: Free Argentine Tango Class + Meet & Greet',
+        date: '2026-12-18',
+        start: '19:30',
+        end: '21:00',
+        place: 'Yoga Drop Studio, near Ebertplatz',
+        streetAddress: 'Thürmchenswall 21',
+        postalCode: '50668',
+        addressLocality: 'Köln',
+        mapUrl: 'https://www.google.com/maps/search/?api=1&query=Th%C3%BCrmchenswall+21%2C+50668+K%C3%B6ln',
+        note: 'In our own studio. After the class, stay for a relaxed meet & greet with drinks and snacks. Open to everyone.',
+        registerUrl:
+          'https://rausgegangen.de/en/events/open-embrace-free-argentine-tango-class-meet-greet-1/?utm_source=tangogarden.de&utm_medium=website&utm_campaign=open-embrace_2026-12-18',
       },
       {
         id: 'heilandt-2026-12-19',
@@ -74,6 +104,21 @@ export const classPages = [
         note: 'At the Heilandt Christmas pop-up, with a tour of the roastery after the class. Open to everyone.',
         registerUrl:
           'https://rausgegangen.de/en/events/hugs-mugs-free-argentine-tango-class-heilandt-coffee-roaster-0/?utm_source=tangogarden.de&utm_medium=website&utm_campaign=heilandt_2026-12-19',
+      },
+      {
+        id: 'open-embrace-2027-01-09',
+        name: 'Open Embrace: Free Argentine Tango Class + Meet & Greet',
+        date: '2027-01-09',
+        start: '17:00',
+        end: '18:30',
+        place: 'Yoga Drop Studio, near Ebertplatz',
+        streetAddress: 'Thürmchenswall 21',
+        postalCode: '50668',
+        addressLocality: 'Köln',
+        mapUrl: 'https://www.google.com/maps/search/?api=1&query=Th%C3%BCrmchenswall+21%2C+50668+K%C3%B6ln',
+        note: 'In our own studio. After the class, stay for a relaxed meet & greet with drinks and snacks. Open to everyone.',
+        registerUrl:
+          'https://rausgegangen.de/en/events/open-embrace-free-argentine-tango-class-meet-greet-2/?utm_source=tangogarden.de&utm_medium=website&utm_campaign=open-embrace_2027-01-09',
       },
     ],
     heroImage: 'enter-the-garden-hero.webp',
