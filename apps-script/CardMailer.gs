@@ -24,7 +24,8 @@
  *
  * It also makes the Gmail drafts of the participant emails
  * (/gardeners-area/emails): body.draft instead of body.messages, see createDraft_.
- * And it tells who already got one (body.contacted), see contacted_.
+ * And it tells who already got one (body.contacted), see contacted_, and how many
+ * got each event's email so far (body.sentCounts), see sentCounts_.
  *
  * "Anyone" can reach the URL, but without the secret nothing is sent.
  */
@@ -40,6 +41,7 @@ function doPost(e) {
     if (!secret || !sameText_(String(body.secret || ''), secret)) return reply_({ ok: false, error: 'unauthorized' });
     if (body.draft) return reply_(createDraft_(body.draft));
     if (body.contacted) return reply_(contacted_(body.contacted));
+    if (body.sentCounts) return reply_(sentCounts_());
 
     var messages = body.messages || [];
     if (!messages.length || messages.length > MAX_MESSAGES) return reply_({ ok: false, error: 'no messages' });
@@ -132,6 +134,46 @@ function contacted_(c) {
     if (threads.length < 100) break;
   }
   return { ok: true, addresses: Object.keys(found) };
+}
+
+/**
+ * How many people got each event's participant email so far: per calendar link
+ * (<slug>.ics) in the body, the different addresses on the messages actually
+ * sent from bookings@ (drafts still waiting and [TEST] drafts don't count).
+ * Same messages as contacted_, so emails made by hand count too.
+ */
+function sentCounts_() {
+  var query = 'in:sent from:' + FROM + ' (to:' + FROM + ' OR subject:"You\'re in")';
+  var people = {}; // slug -> { address: true }
+  for (var start = 0; ; start += 100) {
+    var threads = GmailApp.search(query, start, 100);
+    GmailApp.getMessagesForThreads(threads).forEach(function (messages) {
+      messages.forEach(function (m) {
+        if (m.isDraft() || m.isInTrash() || m.getFrom().toLowerCase().indexOf(FROM) < 0) return;
+        if (m.getSubject().indexOf('[TEST]') === 0) return;
+        var slugs = {};
+        (m.getBody().match(/tangogarden\.de\/(?:event|calendar)\/[a-z0-9-]+\.ics/g) || []).forEach(function (l) {
+          slugs[l.replace(/^.*\/|\.ics$/g, '')] = true;
+        });
+        var all = [m.getTo(), m.getCc(), m.getBcc()].join(',').toLowerCase();
+        var addresses = (all.match(/[^\s@<>"',;:()]+@[^\s@<>"',;:()]+\.[a-z]{2,}/g) || []).filter(function (a) {
+          return a !== FROM;
+        });
+        Object.keys(slugs).forEach(function (slug) {
+          people[slug] = people[slug] || {};
+          addresses.forEach(function (a) {
+            people[slug][a] = true;
+          });
+        });
+      });
+    });
+    if (threads.length < 100) break;
+  }
+  var counts = {};
+  Object.keys(people).forEach(function (slug) {
+    counts[slug] = Object.keys(people[slug]).length;
+  });
+  return { ok: true, counts: counts };
 }
 
 function reply_(obj) {

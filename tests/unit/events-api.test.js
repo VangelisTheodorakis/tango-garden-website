@@ -118,6 +118,13 @@ describe('events API', () => {
     expect(mailer).not.toHaveBeenCalled();
   });
 
+  it('passes on how many got each event’s email, from the mailer', async () => {
+    mailer.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, counts: { 'heilandt-tango': 4 } })));
+    const res = await call(env, 'GET', '/gardeners-area/api/events/sent-counts');
+    expect(await res.json()).toEqual({ counts: { 'heilandt-tango': 4 } });
+    expect(JSON.parse(mailer.mock.calls[0][1].body)).toEqual({ secret: 's3cret', sentCounts: true });
+  });
+
   it('tells who already got the email, ignoring upper and lower case, and stores nothing', async () => {
     await call(env, 'PUT', '/gardeners-area/api/events/heilandt-tango', event);
     const before = JSON.stringify([...env.CARDS.store]);

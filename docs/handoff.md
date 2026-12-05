@@ -234,6 +234,9 @@ count can't be undone (see open items).
   The hand-made ESN email (28 Nov 2026) counts for an event saved with the link
   `esn-tango-class-13-dec`, the name of its calendar file.
   "Also include people who already got this email" skips the check (e.g. a change of time).
+- **Sent column** in the events list: how many different people got each event's email so far,
+  counted by the mailer (`sentCounts_`) from bookings@'s Sent mail by the `<slug>.ics` link in the
+  body (drafts and [TEST] don't count; the hand-made ESN email does). Nothing is stored.
 - **Stored:** the event (no participant data) in the CARDS KV namespace (`event:<slug>`) and its
   banner (`event-banner:<slug>`). Only when and how many drafts were made is kept, never the
   addresses. The Worker serves `tangogarden.de/event/<slug>.ics` (one-off VEVENT) and

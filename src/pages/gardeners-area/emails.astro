@@ -60,7 +60,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
       <div class="pe-table-wrap">
         <table class="pe-table">
           <thead>
-            <tr><th data-sort="name"><button type="button" class="pe-sort">Event <span aria-hidden="true"></span></button></th><th data-sort="date"><button type="button" class="pe-sort">Date <span aria-hidden="true"></span></button></th><th>Drafts</th><th><span class="pe-sr">Actions</span></th></tr>
+            <tr><th data-sort="name"><button type="button" class="pe-sort">Event <span aria-hidden="true"></span></button></th><th data-sort="date"><button type="button" class="pe-sort">Date <span aria-hidden="true"></span></button></th><th>Drafts</th><th title="People who got this event's email so far (sent from bookings@, read from Gmail)">Sent</th><th><span class="pe-sr">Actions</span></th></tr>
           </thead>
           <tbody id="pe-events"></tbody>
         </table>
@@ -622,7 +622,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     $('pe-editor').hidden = true;
     $('pe-to-list').hidden = true;
     const list = $('pe-events');
-    const note = (text: string) => `<tr><td class="pe-empty" colspan="4">${esc(text)}</td></tr>`;
+    const note = (text: string) => `<tr><td class="pe-empty" colspan="5">${esc(text)}</td></tr>`;
     if (LOCAL) {
       list.innerHTML = note('Saving and the event list only work on tangogarden.de. "+ New event" tries the form and preview.');
       return;
@@ -631,12 +631,31 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
       const { events } = (await api('')) as { events: Listed[] };
       listed = events;
       showList();
+      loadSentCounts();
     } catch (err) {
       list.innerHTML = note((err as Error).message);
     }
   }
 
   let listed: Listed[] = [];
+  // People who got each event's email so far, read from Gmail through the mailer (slow, so after the list).
+  let sent: Record<string, number> | null = null;
+  let sentError = '';
+  async function loadSentCounts() {
+    sent = null;
+    sentError = '';
+    try {
+      sent = (await api('/sent-counts')).counts;
+    } catch (err) {
+      sentError = (err as Error).message;
+    }
+    showList();
+  }
+  function sentCell(slug: string) {
+    if (sentError) return `<span title="${esc(sentError)}">?</span>`;
+    if (!sent) return '<span class="pe-muted" title="Counting in Gmail…">…</span>';
+    return sent[slug] ? String(sent[slug]) : '—';
+  }
   // Click "Event" or "Date" to sort by it; click again to turn the order around.
   const [savedKey, savedDir] = (localStorage.getItem('pe-sort') ?? '').split(':');
   let sortKey: 'name' | 'date' = savedKey === 'name' ? 'name' : 'date';
@@ -679,6 +698,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
               <td><strong>${esc(e.title ?? e.slug)}</strong><a href="${ics}" target="_blank" rel="noopener">${ics}</a></td>
               <td class="pe-nowrap">${esc(fmtDate(e.date))}</td>
               <td>${tags.length ? tags.map((t) => `<span class="pe-tag">${t}</span>`).join(' ') : '—'}</td>
+              <td class="pe-num">${sentCell(e.slug)}</td>
               <td class="pe-row-actions">
                 <button type="button" class="pe-btn" data-edit="${esc(e.slug)}">Edit</button>
                 <button type="button" class="pe-btn" data-copy="${esc(e.slug)}">Copy</button>
@@ -686,7 +706,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
               </td></tr>`;
           })
           .join('')
-      : `<tr><td class="pe-empty" colspan="4">No events yet. Make the first one with "+ New event".</td></tr>`;
+      : `<tr><td class="pe-empty" colspan="5">No events yet. Make the first one with "+ New event".</td></tr>`;
   }
 
   $('pe-events').addEventListener('click', async (e) => {
@@ -958,6 +978,15 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   .pe-table :global(td a:not(.pe-btn)) {
     font-size: 0.82rem;
     color: #6b6b5a;
+  }
+  .pe-table :global(.pe-num) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  .pe-table :global(.pe-muted) {
+    color: #6b6b5a;
+    font-weight: 400;
   }
   .pe-table :global(.pe-nowrap) {
     white-space: nowrap;

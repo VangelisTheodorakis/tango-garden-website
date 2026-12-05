@@ -4,6 +4,7 @@
  *   GET    /event/<slug>.ics                        public calendar file of the event
  *   GET    /event/<slug>/banner.jpg                 public banner image the email shows
  *   GET    /gardeners-area/api/events               list, for the editor
+ *   GET    /gardeners-area/api/events/sent-counts   how many got each event's email so far (from Gmail)
  *   GET    /gardeners-area/api/events/<slug>        one event, to edit it
  *   PUT    /gardeners-area/api/events/<slug>        save (create or replace)
  *   DELETE /gardeners-area/api/events/<slug>        remove (its .ics and banner links stop working)
@@ -97,6 +98,13 @@ export async function handleEvents(request, env, url) {
     } while (cursor);
     events.sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
     return json({ events });
+  }
+
+  if (rest === '/sent-counts') {
+    if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405);
+    const asked = await askMailer(env, { sentCounts: true });
+    if (asked.error) return json({ error: asked.error }, asked.status);
+    return json({ counts: asked.answer.counts ?? {} });
   }
 
   const [slug, action] = rest.replace(/^\//, '').replace(/\/$/, '').split('/');
