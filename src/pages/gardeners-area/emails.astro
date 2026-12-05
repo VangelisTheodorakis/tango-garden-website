@@ -29,18 +29,20 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   analytics={false}
 >
   <div class="pe">
-    <header class="pe-head">
-      <div>
-        <h1>Participant emails</h1>
-        <p class="pe-sub">The confirmation email for an event, prepared as a Gmail draft from bookings@.</p>
-      </div>
-      <div class="pe-head-links">
-        <button type="button" class="pe-link" id="pe-to-list" hidden>← Events</button>
-        <a class="pe-link" href="/gardeners-area">← Dashboard</a>
-      </div>
-    </header>
+    <div class="pe-top" id="pe-top">
+      <header class="pe-head">
+        <div>
+          <h1>Participant emails</h1>
+          <p class="pe-sub">The confirmation email for an event, prepared as a Gmail draft from bookings@.</p>
+        </div>
+        <div class="pe-head-links">
+          <button type="button" class="pe-link" id="pe-to-list" hidden>← Events</button>
+          <a class="pe-link" href="/gardeners-area">← Dashboard</a>
+        </div>
+      </header>
 
-    <p class="pe-status" id="pe-status" role="status"></p>
+      <p class="pe-status" id="pe-status" role="status"></p>
+    </div>
 
     <dialog class="pe-dialog" id="pe-dialog" aria-labelledby="pe-dialog-msg" data-state="busy">
       <span class="pe-spinner" aria-hidden="true"></span>
@@ -60,7 +62,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
       <div class="pe-table-wrap">
         <table class="pe-table">
           <thead>
-            <tr><th data-sort="name"><button type="button" class="pe-sort">Event <span aria-hidden="true"></span></button></th><th data-sort="date"><button type="button" class="pe-sort">Date <span aria-hidden="true"></span></button></th><th>Drafts</th><th title="People who got this event's email so far (sent from bookings@, read from Gmail)">Sent</th><th><span class="pe-sr">Actions</span></th></tr>
+            <tr><th data-sort="name"><button type="button" class="pe-sort">Event <span aria-hidden="true"></span></button></th><th data-sort="date"><button type="button" class="pe-sort">Date <span aria-hidden="true"></span></button></th><th>Drafts</th><th data-sort="sent" title="People who got this event's email so far (sent from bookings@, read from Gmail)"><button type="button" class="pe-sort">Sent <span aria-hidden="true"></span></button></th><th><span class="pe-sr">Actions</span></th></tr>
           </thead>
           <tbody id="pe-events"></tbody>
         </table>
@@ -656,15 +658,17 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     if (!sent) return '<span class="pe-muted" title="Counting in Gmail…">…</span>';
     return sent[slug] ? String(sent[slug]) : '—';
   }
-  // Click "Event" or "Date" to sort by it; click again to turn the order around.
+  // Click "Event", "Date" or "Sent" to sort by it; click again to turn the order around.
+  type SortKey = 'name' | 'date' | 'sent';
+  const firstDir = (key: SortKey): 1 | -1 => (key === 'name' ? 1 : -1); // A–Z, newest, most first
   const [savedKey, savedDir] = (localStorage.getItem('pe-sort') ?? '').split(':');
-  let sortKey: 'name' | 'date' = savedKey === 'name' ? 'name' : 'date';
-  let sortDir: 1 | -1 = savedDir === '1' ? 1 : savedDir === '-1' ? -1 : sortKey === 'date' ? -1 : 1;
+  let sortKey: SortKey = savedKey === 'name' || savedKey === 'sent' ? savedKey : 'date';
+  let sortDir: 1 | -1 = savedDir === '1' ? 1 : savedDir === '-1' ? -1 : firstDir(sortKey);
   const sortHeads = [...document.querySelectorAll<HTMLElement>('#pe-list th[data-sort]')];
   for (const th of sortHeads) {
     th.querySelector('button')!.addEventListener('click', () => {
-      const key = th.dataset.sort as 'name' | 'date';
-      sortDir = key === sortKey ? (sortDir === 1 ? -1 : 1) : key === 'date' ? -1 : 1;
+      const key = th.dataset.sort as SortKey;
+      sortDir = key === sortKey ? (sortDir === 1 ? -1 : 1) : firstDir(key);
       sortKey = key;
       localStorage.setItem('pe-sort', `${sortKey}:${sortDir}`);
       showList();
@@ -674,8 +678,14 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   function showList() {
     const list = $('pe-events');
     const name = (e: Listed) => (e.title ?? e.slug).toLowerCase();
-    const events = [...listed].sort(
-      (a, b) => sortDir * (sortKey === 'name' ? name(a).localeCompare(name(b), 'de') : String(a.date ?? '').localeCompare(String(b.date ?? '')))
+    const byDate = (a: Listed, b: Listed) => String(a.date ?? '').localeCompare(String(b.date ?? ''));
+    const count = (e: Listed) => sent?.[e.slug] ?? 0;
+    const events = [...listed].sort((a, b) =>
+      sortKey === 'name'
+        ? sortDir * name(a).localeCompare(name(b), 'de')
+        : sortKey === 'sent'
+          ? sortDir * (count(a) - count(b)) || -byDate(a, b) // same count: newest first
+          : sortDir * byDate(a, b)
     );
     for (const th of sortHeads) {
       const on = th.dataset.sort === sortKey;
@@ -743,6 +753,11 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     });
   }
 
+  // How tall the sticky top is (it grows with a long status message), for scroll-padding.
+  new ResizeObserver(([entry]) =>
+    document.documentElement.style.setProperty('--pe-top-h', `${Math.ceil(entry.borderBoxSize[0].blockSize)}px`)
+  ).observe($('pe-top'));
+
   loadList();
 </script>
 
@@ -752,6 +767,20 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     margin: 0 auto;
     padding: 40px 16px 64px;
     color: var(--text);
+  }
+  /* Title, buttons and the status line stay in view under the site menu (72px, sticky too). */
+  .pe-top {
+    position: sticky;
+    top: 72px;
+    z-index: 50;
+    background: #fff;
+    margin: 0 -16px;
+    padding: 12px 16px 0;
+    border-bottom: 1px solid #e8e2c8;
+  }
+  /* Fields that get focus or are scrolled to don't hide under it. */
+  :global(html:has(.pe-top)) {
+    scroll-padding-top: calc(72px + var(--pe-top-h, 0px) + 12px);
   }
   .pe-head {
     display: flex;
@@ -764,6 +793,18 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   .pe h1 {
     font-size: 2rem;
     color: var(--green);
+  }
+  /* Phones: a smaller sticky top, so the form keeps most of the screen. */
+  @media (max-width: 599px) {
+    .pe h1 {
+      font-size: 1.5rem;
+    }
+    .pe-sub {
+      display: none;
+    }
+    .pe-head {
+      margin-bottom: 8px;
+    }
   }
   .pe h2 {
     font-size: 1.15rem;
@@ -1058,8 +1099,9 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     }
     .pe-side {
       position: sticky;
-      top: 90px;
-      max-height: calc(100vh - 110px);
+      /* Below the site menu and the sticky top of this page. */
+      top: calc(72px + var(--pe-top-h, 0px) + 16px);
+      max-height: calc(100vh - 72px - var(--pe-top-h, 0px) - 32px);
       overflow: auto;
     }
   }
