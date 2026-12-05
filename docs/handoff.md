@@ -133,7 +133,7 @@ count can't be undone (see open items).
 
 ## 6. Current settings
 
-- Both courses: 20 spots, counting from **1 Dec 2026** (Winter 2027 sheets:
+- Both courses: 20 spots, counting from **1 Nov 2026**, so every row in the Winter 2027 sheets counts (registration opened before 1 Dec; sheets:
   beginners `15h_y4ap…`, improvers `1KF_tLD1…`, full IDs in `wrangler.toml`).
 - Beginners: Thursdays 19:15–20:30. Improvers: Thursdays 20:30–21:45, from
   7 Jan 2027. Practica: 2nd and 4th Wednesday of each month.
