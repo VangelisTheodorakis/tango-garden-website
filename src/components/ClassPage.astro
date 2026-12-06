@@ -82,6 +82,8 @@ interface ClassPageEntry {
     mapUrl?: string;
     note?: string;
     registerUrl: string;
+    /** YYYY-MM-DD the sign-up opened (Event offers.validFrom). */
+    registrationOpens?: string;
   }[];
   showTeachers?: boolean;
   courseSchema: {
@@ -380,7 +382,12 @@ const eventSchemas = upcomingEvents.map((e) => ({
     priceCurrency: 'EUR',
     availability: 'https://schema.org/InStock',
     url: e.registerUrl,
+    ...(e.registrationOpens && { validFrom: isoAt(e.registrationOpens, '00:00') }),
   },
+  performer: [
+    { '@type': 'Person', name: 'Kristina Yanushko' },
+    { '@type': 'Person', name: 'Vangelis Theodorakis' },
+  ],
   organizer: { '@type': 'Organization', name: 'Tango Garden Cologne', url: 'https://tangogarden.de' },
 }));
 // A jump link to the dates is a plain in-page link, not a sign-up button.

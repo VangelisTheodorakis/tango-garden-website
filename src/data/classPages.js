@@ -50,6 +50,7 @@ export const classPages = [
     events: [
       {
         id: 'open-embrace-2026-12-11',
+        registrationOpens: '2026-12-03',
         name: 'Open Embrace: Free Argentine Tango Class + Meet & Greet',
         date: '2026-12-11',
         start: '19:30',
@@ -65,6 +66,7 @@ export const classPages = [
       },
       {
         id: 'esn-koeln-2026-12-13',
+        registrationOpens: '2026-11-29',
         name: 'ESN Köln × Tango Garden: Free Argentine Tango Class',
         date: '2026-12-13',
         start: '17:30',
@@ -78,6 +80,7 @@ export const classPages = [
       },
       {
         id: 'open-embrace-2026-12-18',
+        registrationOpens: '2026-12-03',
         name: 'Open Embrace: Free Argentine Tango Class + Meet & Greet',
         date: '2026-12-18',
         start: '19:30',
@@ -93,6 +96,7 @@ export const classPages = [
       },
       {
         id: 'heilandt-2026-12-19',
+        registrationOpens: '2026-11-29',
         name: 'Hugs & Mugs: Free Argentine Tango Class at Heilandt Coffee Roasters',
         date: '2026-12-19',
         start: '11:00',
@@ -107,6 +111,7 @@ export const classPages = [
       },
       {
         id: 'open-embrace-2027-01-09',
+        registrationOpens: '2026-12-03',
         name: 'Open Embrace: Free Argentine Tango Class + Meet & Greet',
         date: '2027-01-09',
         start: '17:00',
