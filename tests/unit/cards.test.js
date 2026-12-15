@@ -357,6 +357,25 @@ describe('invoice and card emails', () => {
     vi.unstubAllGlobals();
   });
 
+  it('sells a private class: its own price, page and next steps', async () => {
+    const posted = [];
+    const env = mailEnv(async (url, init) => {
+      posted.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ ok: true }));
+    });
+    const saved = await (await put(env, { ...order, product: 'private-class-couple' })).json();
+    expect(saved.card.detailsUrl).toBe('/pages/private-classes');
+    expect((await send(env, 'for-my-jini', { invoice: true })).status).toBe(200);
+    const [invoice] = posted[0].messages;
+    for (const html of [invoice.html, invoice.pdf.html]) {
+      expect(html).toContain('Private Class (60 minutes), couple');
+      expect(html).toContain('€80.00');
+    }
+    expect(invoice.html).toContain('message us on WhatsApp to book it');
+    expect(invoice.html).not.toContain('No partner');
+    vi.unstubAllGlobals();
+  });
+
   it('numbers invoices in order and keeps the number when resent or republished', async () => {
     const env = mailEnv(async () => new Response(JSON.stringify({ ok: true })));
     await put(env, order);

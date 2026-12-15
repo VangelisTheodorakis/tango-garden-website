@@ -10,6 +10,7 @@
  * gift card is under €250) from a small business (§ 19 UStG, no VAT).
  */
 import { YEARS_TO_START, giftCards } from '../data/giftCards.js';
+import { classPages } from '../data/classPages.js';
 
 export const SELLER = {
   name: 'Evangelos Theodorakis',
@@ -26,18 +27,32 @@ const SITE = 'https://tangogarden.de';
 /**
  * What can go on an invoice: each gift card at the normal price (key = its slug)
  * and at the student price (key = slug + "-student"). `gift` is the gift card's slug, `label` the short name in the editor's dropdown.
- * @type {Record<string, { gift: string, name: string, label: string, price: number }>}
+ * Plus a private class, for one person or a couple: not a gift card on the
+ * site, only sold through a personal card; prices from the private classes page.
+ * `url`: where the card's "See your gift" button goes, when not the gift's part of You've Got Tango.
+ * @type {Record<string, { gift: string, name: string, label: string, price: number, url?: string }>}
  */
-export const PRODUCTS = Object.fromEntries(
-  giftCards.flatMap((g) => {
+export const PRODUCTS = Object.fromEntries([
+  ...giftCards.flatMap((g) => {
     const name = `${g.en.title}, ${g.en.subtitle}`;
     const student = ', student / 28 or under';
     return [
       [g.slug, { gift: g.slug, name, label: g.en.subtitle, price: g.price }],
       [`${g.slug}-student`, { gift: g.slug, name: `${name}${student}`, label: g.en.subtitle + student, price: g.reduced }],
     ];
-  })
-);
+  }),
+  ...privateClasses(),
+]);
+
+function privateClasses() {
+  const rows = classPages.find((c) => c.slug === 'private-classes').table.rows;
+  const price = (label) => Number(rows.find((r) => r.label === label).general.price.replace(/[^\d.]/g, ''));
+  const url = '/pages/private-classes';
+  return [
+    ['private-class', { gift: 'private-class', name: 'Private Class (60 minutes), one person', label: 'Private class, one person', price: price('One person'), url }],
+    ['private-class-couple', { gift: 'private-class', name: 'Private Class (60 minutes), couple', label: 'Private class, couple', price: price('Couple'), url }],
+  ];
+}
 
 function esc(value) {
   return String(value ?? '')
@@ -195,7 +210,11 @@ function giftSteps(invoice) {
     const url = `${SITE}/card/${invoice.card}`;
     steps.push(`${whose} card is ready: <a href="${esc(url)}" target="_blank" rel="noopener">${esc(url.replace('https://', ''))}</a>`);
   }
-  if (gift) {
+  if (PRODUCTS[invoice.product]?.gift === 'private-class') {
+    steps.push(
+      `The class is 60 minutes with Vangelis or Kristina, at a time and place that suit ${who === 'they' ? 'them' : who}: just message us on WhatsApp to book it.`
+    );
+  } else if (gift) {
     steps.push(
       gift.kind === 'classes' && gift.visits === 1
         ? `The pass is for one class, on any Thursday that suits ${who === 'they' ? 'them' : who}.`
@@ -204,7 +223,12 @@ function giftSteps(invoice) {
         : `The pass starts with the first practica; from then on there are ${gift.weeks} weeks for the ${gift.visits} practicas.`
     );
   }
-  steps.push(`There's no rush: ${who === 'they' ? 'they have' : `${who} has`} up to ${YEARS_TO_START} years to come for the first time. No partner and no experience needed.`);
+  const has = who === 'they' ? 'they have' : `${who} has`;
+  steps.push(
+    PRODUCTS[invoice.product]?.gift === 'private-class'
+      ? `There's no rush: ${has} up to ${YEARS_TO_START} years to book the class. Every level is welcome, from complete beginners on.`
+      : `There's no rush: ${has} up to ${YEARS_TO_START} years to come for the first time. No partner and no experience needed.`
+  );
   steps.push('Questions about the gift, or something to change? Just reply to this email.');
   return steps;
 }

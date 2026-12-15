@@ -60,7 +60,7 @@ export const EMPTY_CARD = {
   detailsUrl: '/pages/you-ve-got-tango',
   senderName: '',
   recipientName: '',
-  /** A key of PRODUCTS: a gift card slug, plus "-student" at the student price. */
+  /** A key of PRODUCTS: a gift card slug, plus "-student" at the student price, or a private class. */
   product: '',
   /** Invoice amount in euros, e.g. "52.50"; empty = the gift's price. */
   amount: '',
@@ -122,10 +122,13 @@ export function invoiceAmount(v) {
   return n >= 1 && n <= 1000 ? n.toFixed(2) : null;
 }
 
-/** The button under the opened card: that gift's part of the You've Got Tango page. */
+/** The button under the opened card: that gift's part of the You've Got Tango page (a private class: its own page). */
 export function giftLink(product) {
   return product
-    ? { detailsLabel: 'See your gift', detailsUrl: `/pages/you-ve-got-tango#${PRODUCTS[product]?.gift ?? product}` }
+    ? {
+        detailsLabel: 'See your gift',
+        detailsUrl: PRODUCTS[product]?.url ?? `/pages/you-ve-got-tango#${PRODUCTS[product]?.gift ?? product}`,
+      }
     : { detailsLabel: '', detailsUrl: '' };
 }
 
