@@ -62,6 +62,8 @@ export const EMPTY_CARD = {
   recipientName: '',
   /** A key of PRODUCTS: a gift card slug, plus "-student" at the student price. */
   product: '',
+  /** Invoice amount in euros, e.g. "52.50"; empty = the gift's price. */
+  amount: '',
   paid: true,
   invoiceEmail: '',
   cardEmail: '',
@@ -96,6 +98,9 @@ export function validateCard(input) {
   if (!card.senderName) return { error: 'Add who bought the gift (From).' };
   if (!card.recipientName) return { error: 'Add who the gift is for (For).' };
   if (!card.product) return { error: 'Choose the gift.' };
+  const amount = invoiceAmount(input.amount);
+  if (amount === null) return { error: 'The custom amount must be a number from 1 to 1000 euros, e.g. 52.50.' };
+  card.amount = amount;
   if (!card.invoiceEmail) return { error: 'Add the invoice email.' };
   for (const key of ['invoiceEmail', 'cardEmail']) {
     card[key] = card[key].toLowerCase();
@@ -103,6 +108,18 @@ export function validateCard(input) {
   }
   Object.assign(card, giftLink(card.product));
   return { card };
+}
+
+/**
+ * A custom invoice amount from the editor: "52,5" → "52.50"; '' when left
+ * empty (the gift's price is used); null when it isn't a sensible amount.
+ */
+export function invoiceAmount(v) {
+  const s = str(typeof v === 'number' ? String(v) : v).replace(/^€\s*/, '').replace(',', '.');
+  if (!s) return '';
+  if (!/^\d{1,4}(\.\d{1,2})?$/.test(s)) return null;
+  const n = Number(s);
+  return n >= 1 && n <= 1000 ? n.toFixed(2) : null;
 }
 
 /** The button under the opened card: that gift's part of the You've Got Tango page. */

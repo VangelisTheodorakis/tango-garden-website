@@ -67,13 +67,20 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
             <label class="ce-field"><span>From (buyer) *</span><input name="senderName" required maxlength="60" placeholder="Duc" autocomplete="off" /></label>
             <label class="ce-field"><span>For (recipient) *</span><input name="recipientName" required maxlength="60" placeholder="Jini" autocomplete="off" /></label>
           </div>
-          <label class="ce-field">
-            <span>Gift *</span>
-            <select name="product" required>
-              <option value="">Choose the gift</option>
-              {Object.entries(PRODUCTS).map(([slug, p]) => <option value={slug}>€{p.price} · {p.label}</option>)}
-            </select>
-          </label>
+          <div class="ce-pair ce-pair-amount">
+            <label class="ce-field">
+              <span>Gift *</span>
+              <select name="product" required>
+                <option value="">Choose the gift</option>
+                {Object.entries(PRODUCTS).map(([slug, p]) => <option value={slug}>€{p.price} · {p.label}</option>)}
+              </select>
+            </label>
+            <label class="ce-field">
+              <span>Custom amount (€)</span>
+              <input name="amount" inputmode="decimal" maxlength="8" placeholder="Gift price" autocomplete="off" />
+            </label>
+          </div>
+          <small class="ce-amount-hint">Leave the amount empty to invoice the gift's price.</small>
           <div class="ce-pair">
             <label class="ce-field"><span>Invoice email *</span><input name="invoiceEmail" type="email" required maxlength="120" autocomplete="off" spellcheck="false" /></label>
             <label class="ce-field"><span>Card email (optional)</span><input name="cardEmail" type="email" maxlength="120" autocomplete="off" spellcheck="false" /></label>
@@ -200,6 +207,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     senderName?: string;
     recipientName?: string;
     product?: string;
+    amount?: string;
     invoice?: string;
     sent?: { invoice?: string; card?: string };
   }[] = [];
@@ -463,7 +471,9 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
       list.innerHTML = published.length
         ? published
             .map((c) => {
-              const gift = c.product ? PRODUCTS[c.product]?.name ?? c.product : '';
+              const gift = c.product
+                ? (PRODUCTS[c.product]?.name ?? c.product) + (c.amount ? ` · €${c.amount} custom` : '')
+                : '';
               const emails = [
                 c.sent?.invoice ? `Invoice ${esc(c.invoice ?? '')} sent` : '',
                 c.sent?.card ? 'Card sent' : '',
@@ -858,6 +868,13 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 12px;
+  }
+  .ce-pair-amount {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .ce-amount-hint {
+    display: block;
+    margin-bottom: 12px;
   }
   .ce-fonts {
     display: grid;

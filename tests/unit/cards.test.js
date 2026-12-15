@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import QRCode from 'qrcode';
-import { cardMarkup, cardPage, validateCard } from '../../workers/gardeners-api/cards.js';
+import { cardMarkup, cardPage, invoiceAmount, validateCard } from '../../workers/gardeners-api/cards.js';
 import { qrSvg } from '../../src/lib/qr-style.js';
 import { giftCards } from '../../src/data/giftCards.js';
 
@@ -232,6 +232,21 @@ describe('order fields', () => {
   });
 });
 
+describe('custom invoice amount', () => {
+  it('reads euros with a dot or a comma, and leaves empty for the gift price', () => {
+    expect(invoiceAmount('')).toBe('');
+    expect(invoiceAmount(undefined)).toBe('');
+    expect(invoiceAmount('52,5')).toBe('52.50');
+    expect(invoiceAmount('€ 30')).toBe('30.00');
+    expect(invoiceAmount(25)).toBe('25.00');
+  });
+  it('refuses amounts that are not sensible', () => {
+    for (const v of ['0', '0.50', '1001', '12.345', 'abc', '-5', '1e3']) expect(invoiceAmount(v)).toBeNull();
+    expect(validateCard({ ...jini, amount: 'abc' })).toHaveProperty('error');
+    expect(validateCard({ ...jini, amount: '45' }).card.amount).toBe('45.00');
+  });
+});
+
 describe('invoice and card emails', () => {
   const order = {
     ...jini,
@@ -315,6 +330,30 @@ describe('invoice and card emails', () => {
       expect(html).not.toContain('€40.00');
     }
     expect(invoice.html).toContain('16 weeks for the 4 practicas');
+    vi.unstubAllGlobals();
+  });
+
+  it('puts a custom amount on the invoice instead of the gift price, and lists it', async () => {
+    const posted = [];
+    const env = mailEnv(async (url, init) => {
+      posted.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ ok: true }));
+    });
+    await put(env, { ...order, amount: '52,5' });
+    expect((await send(env, 'for-my-jini', { invoice: true })).status).toBe(200);
+    const [invoice] = posted[0].messages;
+    for (const html of [invoice.html, invoice.pdf.html]) {
+      expect(html).toContain('€52.50');
+      expect(html).not.toContain('€40.00');
+    }
+    expect(JSON.parse(env.CARDS.store.get('invoice:TG-GIFTCARD-001').value).amount).toBe(52.5);
+    const { cards } = await (await call(env, '/gardeners-area/api/cards')).json();
+    expect(cards[0].amount).toBe('52.50');
+
+    // An invoice already issued keeps its amount when the card changes.
+    await put(env, { ...order, amount: '' });
+    const again = await (await send(env, 'for-my-jini', { invoice: true })).json();
+    expect(again.card.invoice.amount).toBe(52.5);
     vi.unstubAllGlobals();
   });
 
