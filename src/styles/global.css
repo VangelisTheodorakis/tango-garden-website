@@ -127,7 +127,9 @@ h1,h2,h3,h4 { line-height: 1.2; }
 .nav-caret { display: inline-flex; align-items: center; margin-left: 5px; }
 .nav-caret svg { width: 10px; height: 6px; }
 
-@media (min-width: 900px) {
+/* The full menu needs ~1050px in English (logo, four links, the gift card
+   pill, social icons and EN|DE); narrower screens keep the drawer. */
+@media (min-width: 1080px) {
   .nav-toggle { display: none; }
   .nav-links {
     display: flex;
@@ -680,7 +682,7 @@ h1,h2,h3,h4 { line-height: 1.2; }
   transition: opacity 0.2s;
 }
 .nav-social-link:hover { opacity: 1; }
-@media (min-width: 900px) {
+@media (min-width: 1080px) {
   .nav-social { display: flex; }
 }
 
@@ -698,7 +700,7 @@ h1,h2,h3,h4 { line-height: 1.2; }
 }
 .nav-lang:hover { text-decoration: underline; }
 .nav-lang--bar { margin-left: auto; margin-right: -0.5rem; }
-@media (min-width: 900px) {
+@media (min-width: 1080px) {
   .nav-lang--bar { display: none; }
 }
 
@@ -887,7 +889,7 @@ h1,h2,h3,h4 { line-height: 1.2; }
 .nav-overlay.is-visible { display: block; }
 
 /* Hide drawer elements on desktop */
-@media (min-width: 900px) {
+@media (min-width: 1080px) {
   .nav-drawer { display: none !important; }
   .nav-overlay { display: none !important; }
 }

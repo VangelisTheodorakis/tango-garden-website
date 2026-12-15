@@ -56,8 +56,10 @@ const PAGES = [
   '/de/pages/you-ve-got-tango#practica-4',
 ];
 
-// Narrowest phone still worth supporting, through to a large desktop.
-const WIDTHS = [320, 375, 414, 768, 1280, 1920];
+// Narrowest phone still worth supporting, through to a large desktop. 1024
+// (small laptop, tablet landscape) and 1080 (where the full menu starts) are
+// the tightest widths for the nav bar.
+const WIDTHS = [320, 375, 414, 768, 1024, 1080, 1280, 1920];
 
 for (const path of PAGES) {
   test(`${path} never scrolls sideways`, async ({ page }) => {
