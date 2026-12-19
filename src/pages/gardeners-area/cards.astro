@@ -12,13 +12,9 @@
  * localhost there is no API: the editor, preview and QR work, publishing doesn't.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { FONTS, FONT_LABELS, LANGS, PRODUCTS } from '../../../workers/gardeners-api/cards.js';
+import { EXAMPLE_CARDS, FONTS, FONT_LABELS, LANGS, PRODUCTS, cardUrl } from '../../../workers/gardeners-api/cards.js';
 
-// Two published cards to show people who ask what a digital card looks like.
-const examples = [
-  { lang: 'English', url: 'https://tangogarden.de/card/example' },
-  { lang: 'Deutsch', url: 'https://tangogarden.de/card/beispiel' },
-];
+const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang as keyof typeof LANGS], url: cardUrl(c.slug) }));
 ---
 
 <BaseLayout

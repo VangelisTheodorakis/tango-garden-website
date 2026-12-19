@@ -17,7 +17,7 @@
  * itself (Origin), so another page can't post with the signed-in cookie.
  */
 import { verifyAccess } from './access.js';
-import { PAGE_HEADERS, PRODUCTS, SLUG_RE, cardPage, gonePage, validateCard } from './cards.js';
+import { EXAMPLE_CARDS, PAGE_HEADERS, PRODUCTS, SLUG_RE, cardPage, gonePage, isExample, validateCard } from './cards.js';
 import { cardEmail, invoiceDocument, invoiceEmail } from '../../src/lib/card-emails.js';
 
 const API = '/gardeners-area/api/cards';
@@ -39,6 +39,8 @@ const html = (body, status) => new Response(body, { status, headers: PAGE_HEADER
 async function publicCard(request, env, url) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return html(gonePage(), 405);
   const [slug, file, extra] = url.pathname.slice('/card/'.length).replace(/\/$/, '').split('/');
+  // The example cards always open, whatever is (or isn't) in the storage.
+  if (slug && !file && isExample(slug)) return html(cardPage(EXAMPLE_CARDS[slug]), 200);
   const valid = SLUG_RE.test(slug ?? '') && !extra && env.CARDS;
   // The images the card email shows: the card's front and its QR code
   // (drawn by the editor and stored when the card email is sent).

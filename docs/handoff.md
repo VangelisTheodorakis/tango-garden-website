@@ -192,8 +192,9 @@ count can't be undone (see open items).
 - **Language:** each card is English or German (`lang`; older cards have none and are English). It sets
   the card's small words, its button (German: the `/de` page), the automatic date line and the card
   email. The invoice is always English.
-- **Example cards** for buyers: `/card/example` and `/card/beispiel`, ordinary cards in KV that the
-  editor links to ("Example card": Open, Copy link). Don't delete them. Their invoice email is a test address.
+- **Example cards** for buyers: `/card/example` and `/card/beispiel`, linked from the editor ("Example card":
+  Open, Copy link). They live in the code (`EXAMPLE_CARDS` in `workers/gardeners-api/cards.js`), not in KV, so
+  they can't be deleted or replaced; a change to their words needs a Worker deploy.
 - The button under the opened card is always "See your gift", to that gift's part of `/pages/you-ve-got-tango` (`giftLink` in `workers/gardeners-api/cards.js`). Buyer, recipient, gift and invoice email are required; the card email is optional.
 - **One-time setup (owner),** in this order:
   1. `npx wrangler kv namespace create CARDS --config ./workers/gardeners-api/wrangler.toml`

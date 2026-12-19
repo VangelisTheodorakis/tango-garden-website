@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import QRCode from 'qrcode';
-import { cardMarkup, cardPage, invoiceAmount, validateCard } from '../../workers/gardeners-api/cards.js';
+import { EXAMPLE_CARDS, cardMarkup, cardPage, invoiceAmount, validateCard } from '../../workers/gardeners-api/cards.js';
 import { qrSvg } from '../../src/lib/qr-style.js';
 import { cardEmail } from '../../src/lib/card-emails.js';
 import { giftCards } from '../../src/data/giftCards.js';
@@ -183,6 +183,23 @@ describe('cards Worker', () => {
     expect(text).toContain("Think something's wrong with your card? Let us know.");
     expect(text).toContain('https://wa.me/491602368723?text=');
     expect(text).toContain(encodeURIComponent('tangogarden.de/card/for-my-jini'));
+  });
+
+  it('always opens the example cards: nothing can delete or replace them', async () => {
+    const env = { CARDS: fakeKv() };
+    for (const [slug, card] of Object.entries(EXAMPLE_CARDS)) {
+      await call(env, `/gardeners-area/api/cards/${slug}`, { method: 'DELETE', headers: { origin: 'https://tangogarden.de' } });
+      expect((await put(env, { ...jini, slug })).status).toBe(400);
+      for (const e of [env, {}]) {
+        const res = await call(e, `/card/${slug}`);
+        expect(res.status).toBe(200);
+        const html = await res.text();
+        expect(html).toContain(card.title);
+        expect(html).toContain(card.kicker);
+        expect(html).toContain(`<html lang="${card.lang}">`);
+        expect(html).not.toContain('has been opened');
+      }
+    }
   });
 
   it('keeps the first publication date when a card is republished', async () => {

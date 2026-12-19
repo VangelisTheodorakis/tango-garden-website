@@ -95,6 +95,7 @@ export function validateCard(input) {
   if (!SLUG_RE.test(card.slug) || card.slug.length > 60) {
     return { error: 'The address may only use a–z, 0–9 and single dashes (max 60), e.g. for-my-jini.' };
   }
+  if (isExample(card.slug)) return { error: `/card/${card.slug} is our example card. Choose another address.` };
   for (const [key, max] of Object.entries(LIMITS)) {
     card[key] = str(input[key]);
     if (card[key].length > max) return { error: `"${key}" is too long (max ${max} characters).` };
@@ -145,6 +146,43 @@ export function giftLink(product, lang = 'en') {
       }
     : { detailsLabel: '', detailsUrl: '' };
 }
+
+const example = (card) => ({ ...EMPTY_CARD, product: 'class-pass', signature: 'Leo', ...card, ...giftLink('class-pass', card.lang) });
+
+/**
+ * The cards we show people who ask what a digital card looks like. Part of the
+ * code, not of the card storage, so their links always work: they can't be
+ * deleted or replaced. No fixed date on them, so they never go stale.
+ */
+export const EXAMPLE_CARDS = {
+  example: example({
+    slug: 'example',
+    lang: 'en',
+    kicker: 'Example card',
+    title: 'For Anna',
+    greeting: 'Dear Anna,',
+    message:
+      "You always say you'd love to dance one day. So here is a little push: four tango classes, starting from the very first step.\n\n" +
+      'No partner needed, no experience needed. Just bring yourself and comfortable shoes.',
+    ask: 'Shall we dance?',
+    signoff: 'With love,',
+    footer: 'Thursdays · Tango Garden',
+  }),
+  beispiel: example({
+    slug: 'beispiel',
+    lang: 'de',
+    kicker: 'Beispielkarte',
+    title: 'Für Anna',
+    greeting: 'Liebe Anna,',
+    message:
+      'du sagst immer, dass du gern einmal tanzen würdest. Hier kommt ein kleiner Schubs: vier Tangostunden, ganz von Anfang an.\n\n' +
+      'Du brauchst weder Tanzpartner:in noch Vorkenntnisse. Bring einfach dich und bequeme Schuhe mit.',
+    ask: 'Tanzen wir?',
+    signoff: 'Alles Liebe,',
+    footer: 'Donnerstags · Tango Garden',
+  }),
+};
+export const isExample = (slug) => Object.hasOwn(EXAMPLE_CARDS, slug);
 
 export function escapeHtml(s) {
   return String(s ?? '')
