@@ -189,6 +189,11 @@ count can't be undone (see open items).
   everywhere.
 - **Delete** removes the card for good; its link and printed QR code then show "This card has been
   opened" (404, noindex). Unknown addresses show the same page.
+- **Language:** each card is English or German (`lang`; older cards have none and are English). It sets
+  the card's small words, its button (German: the `/de` page), the automatic date line and the card
+  email. The invoice is always English.
+- **Example cards** for buyers: `/card/example` and `/card/beispiel`, ordinary cards in KV that the
+  editor links to ("Example card": Open, Copy link). Don't delete them. Their invoice email is a test address.
 - The button under the opened card is always "See your gift", to that gift's part of `/pages/you-ve-got-tango` (`giftLink` in `workers/gardeners-api/cards.js`). Buyer, recipient, gift and invoice email are required; the card email is optional.
 - **One-time setup (owner),** in this order:
   1. `npx wrangler kv namespace create CARDS --config ./workers/gardeners-api/wrangler.toml`

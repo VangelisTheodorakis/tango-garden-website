@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import QRCode from 'qrcode';
 import { cardMarkup, cardPage, invoiceAmount, validateCard } from '../../workers/gardeners-api/cards.js';
 import { qrSvg } from '../../src/lib/qr-style.js';
+import { cardEmail } from '../../src/lib/card-emails.js';
 import { giftCards } from '../../src/data/giftCards.js';
 
 // The cards API sits behind the same Access check as the dashboard; that check
@@ -119,6 +120,37 @@ describe('card markup', () => {
     const html = cardPage(jini);
     expect(html).not.toMatch(/<script>|<style|style="/);
     expect(html).not.toMatch(/(src|href)="(https?:)?\/\//);
+  });
+});
+
+describe('card language', () => {
+  it('is English unless the card says German', () => {
+    expect(validateCard(jini).card.lang).toBe('en');
+    expect(validateCard({ ...jini, lang: 'fr' }).card.lang).toBe('en');
+    const html = cardPage(jini); // a card saved before the option existed
+    expect(html).toContain('<html lang="en">');
+    expect(html).toContain('Tap to open');
+  });
+
+  it('turns the words around a German card and its gift link German', () => {
+    const { card } = validateCard({ ...jini, lang: 'de' });
+    expect(card).toMatchObject({ lang: 'de', detailsUrl: '/de/pages/you-ve-got-tango#class-pass' });
+    expect(validateCard({ ...jini, lang: 'de', product: 'private-class' }).card.detailsUrl).toBe('/de/pages/private-classes');
+    const html = cardPage(card);
+    expect(html).toContain('<html lang="de">');
+    expect(html).toContain('Zum Öffnen tippen');
+    expect(html).toContain('Dein Geschenk ansehen');
+    expect(html).toContain('class="tgc-home" href="/de"');
+    expect(html).not.toMatch(/Tap to open|See your gift|Open the card|Close the card/);
+  });
+
+  it('writes the card email in the language of the card', () => {
+    const { subject, html } = cardEmail({ ...jini, lang: 'de' }, { qr: true, front: true });
+    expect(subject).toBe('Duc hat dir eine kleine Tango-Karte geschickt');
+    expect(html).toContain('Hallo Jini,');
+    expect(html).toContain('Bis bald im Garten');
+    expect(html).not.toMatch(/Questions\?|See you|Dear|Tap the card/);
+    expect(cardEmail(jini).html).toContain('See you in the garden');
   });
 });
 
@@ -430,7 +462,6 @@ describe('invoice and card emails', () => {
   });
 
   it('escapes names in the emails', async () => {
-    const { cardEmail } = await import('../../src/lib/card-emails.js');
     const { html } = cardEmail({ slug: 'x', title: 'x', senderName: '<b>Duc</b>', recipientName: 'Jini' });
     expect(html).not.toContain('<b>Duc</b>');
     expect(html).toContain('&lt;b&gt;Duc&lt;/b&gt;');

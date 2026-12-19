@@ -142,6 +142,7 @@ function saveCard(env, card) {
       senderName: card.senderName || undefined,
       recipientName: card.recipientName || undefined,
       product: card.product || undefined,
+      lang: card.lang === 'de' ? 'de' : undefined,
       amount: card.amount || undefined,
       invoice: card.invoice?.number,
       sent: card.sent,

@@ -12,7 +12,13 @@
  * localhost there is no API: the editor, preview and QR work, publishing doesn't.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/cards.js';
+import { FONTS, FONT_LABELS, LANGS, PRODUCTS } from '../../../workers/gardeners-api/cards.js';
+
+// Two published cards to show people who ask what a digital card looks like.
+const examples = [
+  { lang: 'English', url: 'https://tangogarden.de/card/example' },
+  { lang: 'Deutsch', url: 'https://tangogarden.de/card/beispiel' },
+];
 ---
 
 <BaseLayout
@@ -47,6 +53,18 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
       <div class="ce-panel-head">
         <h2 id="ce-list-h">Published cards</h2>
         <button type="button" class="ce-btn ce-primary" id="ce-new">+ New card</button>
+      </div>
+      <div class="ce-examples">
+        <p><strong>Example card</strong> to share with buyers</p>
+        {
+          examples.map((e) => (
+            <div class="ce-example" role="group" aria-label={`Example card, ${e.lang}`}>
+              <span>{e.lang}</span>
+              <a class="ce-btn ce-small" href={e.url} target="_blank" rel="noopener">Open</a>
+              <button type="button" class="ce-btn ce-small" data-copy={e.url}>Copy link</button>
+            </div>
+          ))
+        }
       </div>
       <div class="ce-table-wrap">
         <table class="ce-table">
@@ -88,6 +106,21 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
           <label class="ce-check"><input type="checkbox" id="ce-same-email" /> <span>Send the card to the invoice email too</span></label>
           <small>* Needed to publish. The names and emails are private: they never appear on the card page.</small>
           <p class="ce-invoice" id="ce-invoice" hidden></p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Language</legend>
+          <div class="ce-langs">
+            {
+              Object.entries(LANGS).map(([lang, label]) => (
+                <label class="ce-radio">
+                  <input type="radio" name="lang" value={lang} checked={lang === 'en'} />
+                  <span>{label}</span>
+                </label>
+              ))
+            }
+          </div>
+          <small>For the card's button, its date line and the card email. Write your own words in the same language; the invoice stays in English.</small>
         </fieldset>
 
         <fieldset>
@@ -183,7 +216,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
 </BaseLayout>
 
 <script>
-  import { EMPTY_CARD, PRODUCTS, SLUG_RE, cardMarkup, cardUrl, giftLink, validateCard } from '../../../workers/gardeners-api/cards.js';
+  import { EMPTY_CARD, PRODUCTS, SLUG_RE, cardMarkup, cardUrl, cardWords, giftLink, validateCard } from '../../../workers/gardeners-api/cards.js';
   import { qrSvg } from '../../lib/qr-style.js';
   import { giftCards } from '../../data/giftCards.js';
 
@@ -207,6 +240,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     senderName?: string;
     recipientName?: string;
     product?: string;
+    lang?: string;
     amount?: string;
     invoice?: string;
     sent?: { invoice?: string; card?: string };
@@ -229,7 +263,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     }
     card.paid = true;
     if (sameEmail.checked) card.cardEmail = card.invoiceEmail;
-    return Object.assign(card, giftLink(card.product));
+    return Object.assign(card, giftLink(card.product, card.lang));
   }
 
   // "Send the card to the invoice email too": the card email follows the invoice email.
@@ -358,7 +392,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     }
     y += 0.035 * W;
     ctx.font = `700 ${size.hint}px ${family}`;
-    const hint = 'Tap to open';
+    const hint = cardWords(card.lang).tap;
     const pillW = ctx.measureText(hint).width + 2.6 * size.hint;
     ctx.beginPath();
     ctx.roundRect((W - pillW) / 2, y, pillW, pillH, pillH / 2);
@@ -479,7 +513,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
                 c.sent?.card ? 'Card sent' : '',
               ].filter(Boolean);
               return `<tr>
-                <td><strong>${esc(c.title ?? c.slug)}</strong><a href="/card/${esc(c.slug)}" target="_blank" rel="noopener">/card/${esc(c.slug)}</a></td>
+                <td><strong>${esc(c.title ?? c.slug)}${c.lang === 'de' ? ' <span class="ce-tag">DE</span>' : ''}</strong><a href="/card/${esc(c.slug)}" target="_blank" rel="noopener">/card/${esc(c.slug)}</a></td>
                 <td>${c.senderName || c.recipientName ? `${esc(c.senderName || '?')} → ${esc(c.recipientName || '?')}` : '—'}</td>
                 <td>${esc(gift) || '—'}</td>
                 <td class="ce-nowrap">${esc(day(c.published ?? c.updated))}</td>
@@ -623,7 +657,7 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
   const footerInput = form.elements.namedItem('footer') as HTMLInputElement;
   const feedCache: Record<string, Promise<{ events: { date: string; time: string }[] }>> = {};
   let autoFooter = '';
-  async function defaultFooter(product: string) {
+  async function defaultFooter(product: string, lang: string) {
     const gift = giftCards.find((g) => g.slug === PRODUCTS[product]?.gift);
     if (!gift) return '';
     const url = gift.kind === 'classes' ? '/assets/data/regular-classes.json' : '/assets/data/practicas.json';
@@ -631,19 +665,34 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());
     const next = (await feedCache[url]).events.find((e) => e.date >= today);
     if (!next) return '';
-    const day = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+    const day = new Intl.DateTimeFormat(lang === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
       new Date(`${next.date}T00:00:00Z`)
     );
     const time = next.time.split('–')[0].trim();
-    return gift.kind === 'classes' ? `${day} · Tango Garden` : `${day} · ${time} · Tango Garden`;
+    return gift.kind === 'classes' ? `${day} · Tango Garden` : `${day} · ${time}${lang === 'de' ? ' Uhr' : ''} · Tango Garden`;
   }
   const productSelect = form.elements.namedItem('product') as HTMLSelectElement;
-  productSelect.addEventListener('change', async () => {
-    const line = await defaultFooter(productSelect.value).catch(() => '');
+  async function fillFooter() {
+    const line = await defaultFooter(productSelect.value, readForm().lang).catch(() => '');
     if (!line || (footerInput.value && footerInput.value !== autoFooter)) return;
     footerInput.value = autoFooter = line;
     footerInput.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  }
+  productSelect.addEventListener('change', fillFooter);
+  form.querySelectorAll('[name="lang"]').forEach((el) => el.addEventListener('change', fillFooter));
+
+  // The example cards: copy the link to send it to someone.
+  document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(b.dataset.copy!);
+        b.textContent = 'Copied ✓';
+      } catch {
+        b.textContent = "Couldn't copy";
+      }
+      setTimeout(() => (b.textContent = 'Copy link'), 2000);
+    })
+  );
 
   $('ce-new').addEventListener('click', () => {
     autoFooter = '';
@@ -875,6 +924,30 @@ import { FONTS, FONT_LABELS, PRODUCTS } from '../../../workers/gardeners-api/car
   .ce-amount-hint {
     display: block;
     margin-bottom: 12px;
+  }
+  .ce-langs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    margin-bottom: 8px;
+  }
+  .ce-examples {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 24px;
+    margin: 14px 0 16px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #f1f3e4;
+  }
+  .ce-example a {
+    text-decoration: none;
+  }
+  .ce-example {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
   .ce-fonts {
     display: grid;

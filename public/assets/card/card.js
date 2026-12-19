@@ -6,7 +6,7 @@ document.addEventListener('click', (event) => {
   if (!card) return;
   const open = card.getAttribute('aria-pressed') !== 'true';
   card.setAttribute('aria-pressed', String(open));
-  card.setAttribute('aria-label', open ? 'Close the card' : 'Open the card');
+  card.setAttribute('aria-label', (open ? card.dataset.close : card.dataset.open) ?? '');
   card.querySelector('.tgc-front')?.setAttribute('aria-hidden', String(open));
   card.querySelector('.tgc-back')?.setAttribute('aria-hidden', String(!open));
   const after = card.parentElement?.querySelector('.tgc-after');

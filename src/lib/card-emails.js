@@ -121,9 +121,14 @@ const STYLE = `
         }`;
 
 /** `lead`: blocks as wide as the header, before the padded content. */
-function shell({ title, heading, body, lead = '' }) {
+function shell({ title, heading, body, lead = '', lang = 'en' }) {
+  const mail = '<a href="mailto:hello@tangogarden.de">hello@tangogarden.de</a>';
+  const foot =
+    lang === 'de'
+      ? { country: 'Köln', questions: `Fragen? Antworte einfach auf diese E-Mail oder schreib an ${mail}`, bye: 'Bis bald im Garten,', team: 'Vangelis &amp; das Tango-Garden-Team' }
+      : { country: 'Cologne, Germany', questions: `Questions? Just reply to this email or write to ${mail}`, bye: 'See you in the garden,', team: 'Vangelis &amp; The Tango Garden Team' };
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${lang}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -141,9 +146,9 @@ ${lead}        <div class="content">
 ${body}
         </div>
         <div class="footer">
-            <p><strong>Tango Garden</strong><br>Thürmchenswall 21, 50668 Cologne, Germany</p>
-            <p>Questions? Just reply to this email or write to <a href="mailto:hello@tangogarden.de">hello@tangogarden.de</a></p>
-            <p>See you in the garden,<br><strong>Vangelis &amp; The Tango Garden Team</strong></p>
+            <p><strong>Tango Garden</strong><br>Thürmchenswall 21, 50668 ${foot.country}</p>
+            <p>${foot.questions}</p>
+            <p>${foot.bye}<br><strong>${foot.team}</strong></p>
         </div>
     </div>
 </body>
@@ -288,12 +293,52 @@ ${invoice.buyer ? `<p><span class="muted">Billed to</span><br><strong>${esc(invo
 </html>`;
 }
 
+/** The card email's words, in the card's language. */
+const CARD_EMAIL = {
+  en: {
+    subjectFrom: (from) => `${from} sent you a little tango card`,
+    subject: 'A little tango card for you',
+    heading: 'A little tango for you',
+    dear: (to) => `Dear ${to},`,
+    hello: 'Hello,',
+    someone: 'Someone who cares about you',
+    intro: (from) => `${from} has sent you a little card from Tango Garden, with a few words written just for you.`,
+    frontAlt: 'tap to open your card',
+    open: 'Open your card',
+    scan: 'Or scan it with your phone.',
+    qrAlt: 'QR code for your card',
+    know: 'A few things to know',
+    quiet: "Open it when you have a quiet moment: it's made to be read slowly.",
+    turn: 'Tap the card to turn it over, and tap again to close it.',
+    qrAttached: "The QR code is attached too, if you'd like to print it.",
+    comeBack: 'You can come back to the card any time with this email.',
+  },
+  de: {
+    subjectFrom: (from) => `${from} hat dir eine kleine Tango-Karte geschickt`,
+    subject: 'Eine kleine Tango-Karte für dich',
+    heading: 'Ein bisschen Tango für dich',
+    dear: (to) => `Hallo ${to},`,
+    hello: 'Hallo,',
+    someone: 'Jemand, dem du wichtig bist,',
+    intro: (from) => `${from} hat dir eine kleine Karte von Tango Garden geschickt, mit ein paar Worten nur für dich.`,
+    frontAlt: 'zum Öffnen tippen',
+    open: 'Karte öffnen',
+    scan: 'Oder scanne sie mit deinem Handy.',
+    qrAlt: 'QR-Code für deine Karte',
+    know: 'Gut zu wissen',
+    quiet: 'Öffne sie in einem ruhigen Moment und lies sie ganz in Ruhe.',
+    turn: 'Tippe auf die Karte, um sie umzudrehen, und noch einmal, um sie zu schließen.',
+    qrAttached: 'Der QR-Code ist auch angehängt, falls du ihn ausdrucken möchtest.',
+    comeBack: 'Mit dieser E-Mail kannst du die Karte jederzeit wieder öffnen.',
+  },
+};
+
 /**
  * The email to the person the card is for. With `front`, the body shows the
  * card's front (/card/<slug>/front.png), linked to the card; with `qr`, its QR
  * code (/card/<slug>/qr.png), which the mailer also attaches. The Worker
  * stores both images, drawn by the editor, when it sends.
- * @param {{ slug: string, title: string, senderName?: string, recipientName?: string }} card
+ * @param {{ slug: string, title: string, senderName?: string, recipientName?: string, lang?: string }} card
  * @param {{ qr?: boolean, front?: boolean, version?: string }} [options] version: changes on every
  *   send, so mail clients (Gmail caches images by address) never show an older image
  */
@@ -302,33 +347,35 @@ export function cardEmail(card, { qr = false, front = false, version = '' } = {}
   const from = (card.senderName ?? '').trim();
   const to = (card.recipientName ?? '').trim();
   const url = `${SITE}/card/${card.slug}`;
-  const subject = from ? `${from} sent you a little tango card` : 'A little tango card for you';
-  const sender = from ? esc(from) : 'Someone who cares about you';
+  const lang = card.lang === 'de' ? 'de' : 'en';
+  const t = CARD_EMAIL[lang];
+  const subject = from ? t.subjectFrom(from) : t.subject;
   const html = shell({
     title: subject,
-    heading: 'A little tango for you',
+    lang,
+    heading: t.heading,
     // Greeting and card as wide as the header.
     lead: `        <div class="welcome-message wide">
-            <h2>${to ? `Dear ${esc(to)},` : 'Hello,'}</h2>
-            <p>${sender} has sent you a little card from Tango Garden, with a few words written just for you.</p>
+            <h2>${to ? t.dear(esc(to)) : t.hello}</h2>
+            <p>${t.intro(from ? esc(from) : t.someone)}</p>
         </div>
 ${
   front
-    ? `        <div class="card-front wide"><a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}/front.png${v}" alt="${esc(card.title)}: tap to open your card" width="600" height="388"></a></div>\n`
+    ? `        <div class="card-front wide"><a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}/front.png${v}" alt="${esc(card.title)}: ${t.frontAlt}" width="600" height="388"></a></div>\n`
     : ''
 }`,
     body: `${
-  front ? '' : `            <div class="cta"><a href="${esc(url)}" target="_blank" rel="noopener">Open your card</a></div>\n`
+  front ? '' : `            <div class="cta"><a href="${esc(url)}" target="_blank" rel="noopener">${t.open}</a></div>\n`
 }${
   qr
-    ? `            <div class="qr"><p>Or scan it with your phone.</p><img src="${esc(url)}/qr.png${v}" alt="QR code for your card" width="180" height="180"></div>\n`
+    ? `            <div class="qr"><p>${t.scan}</p><img src="${esc(url)}/qr.png${v}" alt="${t.qrAlt}" width="180" height="180"></div>\n`
     : ''
 }            <div class="next-steps">
-                <h2>A few things to know</h2>
+                <h2>${t.know}</h2>
                 <ul>
-                    <li>Open it when you have a quiet moment: it's made to be read slowly.</li>
-                    <li>Tap the card to turn it over, and tap again to close it.</li>
-                    <li>${qr ? 'The QR code is attached too, if you\'d like to print it.' : 'You can come back to the card any time with this email.'}</li>
+                    <li>${t.quiet}</li>
+                    <li>${t.turn}</li>
+                    <li>${qr ? t.qrAttached : t.comeBack}</li>
                 </ul>
             </div>`,
   });

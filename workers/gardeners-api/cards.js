@@ -23,6 +23,15 @@ export const FONT_LABELS = {
   inter: 'All in the site font',
 };
 
+/** The card's language: its own small words, its button's page and the card email. The invoice stays English. */
+export const LANGS = { en: 'English', de: 'Deutsch' };
+const WORDS = {
+  en: { tap: 'Tap to open', open: 'Open the card', close: 'Close the card', details: 'See your gift' },
+  de: { tap: 'Zum Öffnen tippen', open: 'Karte öffnen', close: 'Karte schließen', details: 'Dein Geschenk ansehen' },
+};
+const langOf = (v) => (v === 'de' ? 'de' : 'en');
+export const cardWords = (lang) => WORDS[langOf(lang)];
+
 /** Field limits. The card scales its text, but only so far. */
 const LIMITS = {
   kicker: 40,
@@ -56,6 +65,8 @@ export const EMPTY_CARD = {
   signature: '',
   footer: '',
   font: 'mixed',
+  /** 'en' or 'de'; cards from before this option are English. */
+  lang: 'en',
   detailsLabel: 'See your gift',
   detailsUrl: '/pages/you-ve-got-tango',
   senderName: '',
@@ -91,6 +102,7 @@ export function validateCard(input) {
   if (!card.title) return { error: 'The card needs a title for its front.' };
   if (!card.message) return { error: 'The card needs a message.' };
   card.font = FONTS.includes(input.font) ? input.font : 'mixed';
+  card.lang = langOf(input.lang);
   card.product = input.product && Object.hasOwn(PRODUCTS, input.product) ? input.product : '';
   card.paid = true; // the link goes out only once the gift is paid
   // Every card is a sold gift: who bought it, for whom, which gift, where the invoice goes.
@@ -106,7 +118,7 @@ export function validateCard(input) {
     card[key] = card[key].toLowerCase();
     if (card[key] && !EMAIL_RE.test(card[key])) return { error: `"${card[key]}" doesn't look like an email address.` };
   }
-  Object.assign(card, giftLink(card.product));
+  Object.assign(card, giftLink(card.product, card.lang));
   return { card };
 }
 
@@ -122,12 +134,14 @@ export function invoiceAmount(v) {
   return n >= 1 && n <= 1000 ? n.toFixed(2) : null;
 }
 
-/** The button under the opened card: that gift's part of the You've Got Tango page (a private class: its own page). */
-export function giftLink(product) {
+/** The button under the opened card: that gift's part of the You've Got Tango page (a private class: its own page), in the card's language. */
+export function giftLink(product, lang = 'en') {
   return product
     ? {
-        detailsLabel: 'See your gift',
-        detailsUrl: PRODUCTS[product]?.url ?? `/pages/you-ve-got-tango#${PRODUCTS[product]?.gift ?? product}`,
+        detailsLabel: cardWords(lang).details,
+        detailsUrl:
+          (langOf(lang) === 'de' ? '/de' : '') +
+          (PRODUCTS[product]?.url ?? `/pages/you-ve-got-tango#${PRODUCTS[product]?.gift ?? product}`),
       }
     : { detailsLabel: '', detailsUrl: '' };
 }
@@ -160,18 +174,19 @@ const line = (cls, text) => (text ? `<span class="tgc-p ${cls}">${escapeHtml(tex
 export function cardMarkup(card) {
   const c = { ...EMPTY_CARD, ...card };
   const font = FONTS.includes(c.font) ? c.font : 'mixed';
+  const words = cardWords(c.lang);
   const details =
     c.detailsUrl && c.detailsLabel
       ? `<p class="tgc-after" hidden><a class="tgc-details" href="${escapeHtml(c.detailsUrl)}">${escapeHtml(c.detailsLabel)}</a></p>`
       : '';
   return (
-    `<button class="tgc-card tgc-font-${font}" type="button" aria-pressed="false" aria-label="Open the card">` +
+    `<button class="tgc-card tgc-font-${font}" type="button" aria-pressed="false" aria-label="${words.open}" data-open="${words.open}" data-close="${words.close}">` +
     `<span class="tgc-inner">` +
     `<span class="tgc-face tgc-front">` +
     `<img class="tgc-logo" src="/assets/logo-icon.svg" alt="" width="80" height="80" />` +
     (c.kicker ? `<span class="tgc-kicker">${escapeHtml(c.kicker)}</span>` : '') +
     `<span class="tgc-title" aria-hidden="true">${escapeHtml(c.title)}</span>` +
-    `<span class="tgc-hint">Tap to open</span>` +
+    `<span class="tgc-hint">${words.tap}</span>` +
     `</span>` +
     `<span class="tgc-face tgc-back" aria-hidden="true">` +
     line('tgc-greeting', c.greeting) +
@@ -187,9 +202,9 @@ export function cardMarkup(card) {
   );
 }
 
-function page({ title, body, extraHead = '' }) {
+function page({ title, body, extraHead = '', lang = 'en' }) {
   return `<!doctype html>
-<html lang="en">
+<html lang="${lang}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -201,7 +216,7 @@ function page({ title, body, extraHead = '' }) {
 ${extraHead}</head>
 <body class="tgc-page">
 <main class="tgc-main">
-<a class="tgc-home" href="/"><img src="/assets/logo-icon.svg" alt="" width="36" height="36" /><span>Tango Garden</span></a>
+<a class="tgc-home" href="${lang === 'de' ? '/de' : '/'}"><img src="/assets/logo-icon.svg" alt="" width="36" height="36" /><span>Tango Garden</span></a>
 ${body}
 </main>
 </body>
@@ -212,6 +227,7 @@ ${body}
 export function cardPage(card) {
   return page({
     title: card.title,
+    lang: langOf(card.lang),
     extraHead: '<script src="/assets/card/card.js" defer></script>\n',
     body: `<h1 class="tgc-vh">${escapeHtml(card.title)}</h1>\n<div class="tgc-stage">${cardMarkup(card)}</div>`,
   });
