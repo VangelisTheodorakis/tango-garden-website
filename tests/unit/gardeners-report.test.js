@@ -187,8 +187,8 @@ describe('registrations', () => {
   ];
   const improvers = [header, [NOV_1, 'Dia', 'ana@example.com', 'Leader & Follower']];
   const rounds = {
-    'beginner-course': { from: '2026-09-10', spots: 20 },
-    'growth-sessions': { from: '2026-01-01', spots: 20 },
+    'beginner-course': { sheet: 'sheet-beginners', from: '2026-09-10', spots: 20 },
+    'growth-sessions': { sheet: 'sheet-improvers', from: '2026-01-01', spots: 20 },
   };
 
   it('reads the role answer in English or German', () => {
@@ -207,6 +207,7 @@ describe('registrations', () => {
   it('counts each person once, by role, and spots returning students', () => {
     const r = buildRegistrations(rounds, { 'beginner-course': beginners, 'growth-sessions': improvers });
     expect(r['beginner-course']).toEqual({
+      sheet: 'sheet-beginners',
       from: '2026-09-10',
       spots: 20,
       registered: 3,

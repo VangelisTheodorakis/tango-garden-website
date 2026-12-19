@@ -92,7 +92,7 @@ A wrong `COURSE_SLUG` gives "Render Worker error 400: unknown course".
 | Section | Source | Notes |
 |---|---|---|
 | The website (visits, bounce) | GA4 sessions on host tangogarden.de | visits = arrivals on any page |
-| This round's sign-ups | response sheets | one per email (latest answer wins); roles from the role question; returning = same email in another course's sheet earlier, or in this course before `from`. Only counts leave the Worker |
+| This round's sign-ups | response sheets | one per email (latest answer wins); roles from the role question; returning = same email in another course's sheet earlier, or in this course before `from`. Only counts and the sheet ID leave the Worker; the ID makes each course's "See participants" button |
 | From course page to sign-up | GA4: course page sessions → `register_click` → `registration_submit` | counts, not people; plus English vs German page line |
 | How far people read | GA4 `read_*` events ÷ course page visits | started 3 Nov 2026; e2e test `tests/e2e/reading-events.spec.js` |
 | What people want to know | GA4 `faq_expand` (by `faq_question`), `whatsapp_click` (by page) | German FAQ questions report their English key |

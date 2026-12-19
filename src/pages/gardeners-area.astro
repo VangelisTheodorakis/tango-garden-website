@@ -458,6 +458,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     color: var(--text-mid);
     margin: 0;
   }
+  .gd-sheet {
+    display: inline-block;
+    margin-top: 14px;
+  }
   .gd-empty {
     color: var(--text-light);
   }
@@ -599,6 +603,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     read?: Record<string, number>;
   };
   type Round = {
+    /** Response sheet ID; missing until the data service is redeployed. */
+    sheet?: string;
     from: string;
     spots: number;
     registered: number;
@@ -857,6 +863,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       const parts = [`${plural(r.returning, 'returning student')}, ${fmt(isNew)} new`];
       if (r.roles.unknown) parts.push(`${fmt(r.roles.unknown)} without a role`);
       card.append(spots, bar, roles, el('p', 'gd-card-note', `${parts.join(' · ')}.`));
+      if (r.sheet) {
+        const link = el('a', 'gd-cards-btn gd-sheet', 'See participants ↗');
+        link.href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(r.sheet)}/edit`;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.setAttribute('aria-label', `See participants: ${c.label} (opens the Google Sheet in a new tab)`);
+        card.append(link);
+      }
       box.append(card);
     }
   }
@@ -1051,8 +1065,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         { question: "I'm shy. Will I feel awkward?", count: Math.round(4 * f) },
       ],
       registrations: {
-        'beginner-course': { from: '2026-12-01', spots: 20, registered: 14, roles: { leader: 5, follower: 7, both: 2, unknown: 0 }, returning: 3 },
-        'growth-sessions': { from: '2026-12-01', spots: 20, registered: 6, roles: { leader: 3, follower: 2, both: 1, unknown: 0 }, returning: 5 },
+        'beginner-course': { sheet: 'sample-beginners', from: '2026-12-01', spots: 20, registered: 14, roles: { leader: 5, follower: 7, both: 2, unknown: 0 }, returning: 3 },
+        'growth-sessions': { sheet: 'sample-improvers', from: '2026-12-01', spots: 20, registered: 6, roles: { leader: 3, follower: 2, both: 1, unknown: 0 }, returning: 5 },
       },
       search: [
         { query: 'tango cologne', clicks: 12, impressions: 340, position: 4.2 },

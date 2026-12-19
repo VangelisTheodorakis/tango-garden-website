@@ -7,7 +7,8 @@
  * the other course, are only used to tell returning students from new ones.
  * Deleting a row in the sheet (a test, a cancellation) removes it here too.
  *
- * Only counts leave this module: no names or emails reach the dashboard.
+ * Only counts and the sheet's ID (for the dashboard's link to it) leave this
+ * module: no names or emails reach the dashboard.
  */
 
 /** Google Sheets date serial (days since 30 Dec 1899) -> Date. */
@@ -44,7 +45,7 @@ export function parseSheet(values) {
 }
 
 /**
- * @param {Record<string, {from: string, spots: number}>} rounds  per course slug
+ * @param {Record<string, {sheet: string, from: string, spots: number}>} rounds  per course slug
  * @param {Record<string, any[][]>} sheets  raw sheet values per course slug
  */
 export function buildRegistrations(rounds, sheets) {
@@ -72,7 +73,7 @@ export function buildRegistrations(rounds, sheets) {
       const before = (r) => (r.slug === slug ? r.ts < from : r.ts < p.ts);
       if (p.email && rows.some((r) => r.email === p.email && before(r))) returning += 1;
     }
-    result[slug] = { from: round.from, spots: round.spots, registered: people.size, roles, returning };
+    result[slug] = { sheet: round.sheet, from: round.from, spots: round.spots, registered: people.size, roles, returning };
   }
   return result;
 }
