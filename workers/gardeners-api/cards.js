@@ -124,6 +124,21 @@ export function validateCard(input) {
 }
 
 /**
+ * A draft may be unfinished: nothing is required and nothing is refused but an
+ * empty one. The real checks (validateCard) run when it is published.
+ * @returns {{ card: Card } | { error: string }}
+ */
+export function tidyDraft(input) {
+  const card = /** @type {Card} */ ({ ...EMPTY_CARD });
+  for (const [key, max] of Object.entries({ ...LIMITS, slug: 60, amount: 8 })) card[key] = str(input?.[key]).slice(0, max);
+  if (!Object.keys(LIMITS).some((key) => card[key])) return { error: 'This draft is still empty.' };
+  card.font = FONTS.includes(input.font) ? input.font : 'mixed';
+  card.lang = langOf(input.lang);
+  card.product = input.product && Object.hasOwn(PRODUCTS, input.product) ? input.product : '';
+  return { card };
+}
+
+/**
  * A custom invoice amount from the editor: "52,5" → "52.50"; '' when left
  * empty (the gift's price is used); null when it isn't a sensible amount.
  */

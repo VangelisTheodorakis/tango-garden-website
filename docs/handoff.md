@@ -189,6 +189,9 @@ count can't be undone (see open items).
   everywhere.
 - **Delete** removes the card for good; its link and printed QR code then show "This card has been
   opened" (404, noindex). Unknown addresses show the same page.
+- **Drafts:** "Save draft" keeps an unfinished card in KV under `draft:<id>`, listed in the editor only: no
+  public page, no invoice, no emails, nothing required. Publishing it removes the draft. Published cards
+  have no drafts: their edits go live on Publish.
 - **Language:** each card is English or German (`lang`; older cards have none and are English). It sets
   the card's small words, its button (German: the `/de` page), the automatic date line and the card
   email. The invoice is always English.

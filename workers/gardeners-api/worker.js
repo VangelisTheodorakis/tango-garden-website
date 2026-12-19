@@ -2,6 +2,7 @@
  * Gardeners' Area data: GET /gardeners-area/api/report?days=7|28|90
  * Personal cards:       GET /card/<slug> (public), and behind Access
  *                       GET/PUT/DELETE /gardeners-area/api/cards[/<slug>]
+ *                       and /gardeners-area/api/card-drafts/<id>
  * Participant emails:   GET /event/<slug>.ics and /event/<slug>/banner.jpg (public), and
  *                       behind Access /gardeners-area/api/events[/<slug>[/draft]] (events-api.js)
  *
@@ -16,7 +17,7 @@
  *   ACCESS_AUD          the Access application's "Application Audience (AUD) Tag"
  *   ALLOWED_EMAILS      comma-separated, same list as the Access policy
  * Vars (wrangler.toml): GA_PROPERTY_ID, ACCESS_TEAM_DOMAIN, GSC_SITE, COURSE_ROUNDS
- * KV (wrangler.toml):   CARDS, the published cards (key card:<slug>)
+ * KV (wrangler.toml):   CARDS, the published cards (key card:<slug>) and drafts (draft:<id>)
  *
  * GA4 is required. Search Console and the response sheets are extras: if one
  * fails (not shared yet, say), the report still answers, with that part null.
@@ -47,7 +48,7 @@ function json(body, status = 200) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname.startsWith('/card/') || url.pathname.startsWith('/gardeners-area/api/cards')) {
+    if (/^\/(card\/|gardeners-area\/api\/(cards|card-drafts\/))/.test(url.pathname)) {
       return handleCards(request, env, url);
     }
     if (url.pathname.startsWith('/event/') || url.pathname.startsWith('/gardeners-area/api/events')) {

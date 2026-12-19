@@ -4,7 +4,8 @@
  *
  * Write a flip card, see it exactly as it will look (same renderer and
  * stylesheet as the public page), publish it to /card/<slug>, get its QR code,
- * and delete it once it has been used. Cards are stored by the
+ * and delete it once it has been used. Unfinished cards can be saved as drafts,
+ * which nobody else can open. Cards are stored by the
  * tango-garden-gardeners Worker in KV (workers/gardeners-api/cards-api.js), so
  * publishing needs no site rebuild and messages never enter the (public) repo.
  *
@@ -47,7 +48,7 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
 
     <section class="ce-panel ce-list" id="ce-list" aria-labelledby="ce-list-h">
       <div class="ce-panel-head">
-        <h2 id="ce-list-h">Published cards</h2>
+        <h2 id="ce-list-h">All cards</h2>
         <button type="button" class="ce-btn ce-primary" id="ce-new">+ New card</button>
       </div>
       <div class="ce-examples">
@@ -166,6 +167,7 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
 
         <div class="ce-actions">
           <button type="submit" class="ce-btn ce-primary" id="ce-publish">Publish</button>
+          <button type="button" class="ce-btn" id="ce-save-draft">Save draft</button>
           <button type="button" class="ce-btn" id="ce-back">← All cards</button>
         </div>
       </form>
@@ -212,12 +214,13 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
 </BaseLayout>
 
 <script>
-  import { EMPTY_CARD, PRODUCTS, SLUG_RE, cardMarkup, cardUrl, cardWords, giftLink, validateCard } from '../../../workers/gardeners-api/cards.js';
+  import { EMPTY_CARD, PRODUCTS, SLUG_RE, cardMarkup, cardUrl, cardWords, giftLink, tidyDraft, validateCard } from '../../../workers/gardeners-api/cards.js';
   import { qrSvg } from '../../lib/qr-style.js';
   import { giftCards } from '../../data/giftCards.js';
 
   type Card = typeof EMPTY_CARD & { updated?: string };
   const API = '/gardeners-area/api/cards';
+  const DRAFTS_API = '/gardeners-area/api/card-drafts';
   const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -241,7 +244,11 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
     invoice?: string;
     sent?: { invoice?: string; card?: string };
   }[] = [];
-  let editing = ''; // slug of the card loaded for editing
+  type Draft = { id: string; title?: string; updated?: string; senderName?: string; recipientName?: string; product?: string; lang?: string; amount?: string };
+  let editing = ''; // slug of the published card loaded for editing
+  let draftId = ''; // id of the draft loaded for editing
+  // Drafts saved (or removed: null) since the page opened: the stored list can lag up to a minute.
+  const draftChanges = new Map<string, Draft | null>();
   let slugTouched = false;
 
   function say(text: string, kind: '' | 'ok' | 'error' = '', html = false) {
@@ -467,8 +474,8 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
   });
 
   // ---- Talking to the Worker ----
-  async function api(path: string, init: RequestInit = {}) {
-    const res = await fetch(`${API}${path}`, {
+  async function api(path: string, init: RequestInit = {}, base = API) {
+    const res = await fetch(`${base}${path}`, {
       credentials: 'same-origin',
       ...init,
       headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
@@ -497,20 +504,41 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
       return;
     }
     try {
-      published = (await api('')).cards;
-      list.innerHTML = published.length
-        ? published
+      const all = await api('');
+      published = all.cards;
+      const byId = new Map<string, Draft | null>((all.drafts ?? []).map((d: Draft) => [d.id, d]));
+      for (const [id, d] of draftChanges) byId.set(id, d);
+      const drafts = [...byId.values()]
+        .filter((d): d is Draft => !!d)
+        .sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? ''));
+      const giftOf = (c: Draft) =>
+        c.product ? (PRODUCTS[c.product]?.name ?? c.product) + (c.amount ? ` · €${c.amount} custom` : '') : '';
+      const de = (c: { lang?: string }) => (c.lang === 'de' ? ' <span class="ce-tag">DE</span>' : '');
+      const people = (c: { senderName?: string; recipientName?: string }) =>
+        c.senderName || c.recipientName ? `${esc(c.senderName || '?')} → ${esc(c.recipientName || '?')}` : '—';
+      const draftRows = drafts.map(
+        (d) => `<tr>
+                <td><strong>${esc(d.title || 'No title yet')}${de(d)}</strong><span class="ce-tag ce-tag-draft">Draft</span></td>
+                <td>${people(d)}</td>
+                <td>${esc(giftOf(d)) || '—'}</td>
+                <td>Not published<br />Saved ${esc(day(d.updated))}</td>
+                <td>—</td>
+                <td class="ce-row-actions">
+                  <button type="button" class="ce-btn ce-small" data-edit-draft="${esc(d.id)}">Edit</button>
+                  <button type="button" class="ce-btn ce-small ce-danger" data-delete-draft="${esc(d.id)}">Delete</button>
+                </td></tr>`
+      );
+      list.innerHTML = published.length || drafts.length
+        ? draftRows.join('') + published
             .map((c) => {
-              const gift = c.product
-                ? (PRODUCTS[c.product]?.name ?? c.product) + (c.amount ? ` · €${c.amount} custom` : '')
-                : '';
+              const gift = giftOf({ id: '', ...c });
               const emails = [
                 c.sent?.invoice ? `Invoice ${esc(c.invoice ?? '')} sent` : '',
                 c.sent?.card ? 'Card sent' : '',
               ].filter(Boolean);
               return `<tr>
-                <td><strong>${esc(c.title ?? c.slug)}${c.lang === 'de' ? ' <span class="ce-tag">DE</span>' : ''}</strong><a href="/card/${esc(c.slug)}" target="_blank" rel="noopener">/card/${esc(c.slug)}</a></td>
-                <td>${c.senderName || c.recipientName ? `${esc(c.senderName || '?')} → ${esc(c.recipientName || '?')}` : '—'}</td>
+                <td><strong>${esc(c.title ?? c.slug)}${de(c)}</strong><a href="/card/${esc(c.slug)}" target="_blank" rel="noopener">/card/${esc(c.slug)}</a></td>
+                <td>${people(c)}</td>
                 <td>${esc(gift) || '—'}</td>
                 <td class="ce-nowrap">${esc(day(c.published ?? c.updated))}</td>
                 <td>${emails.length ? emails.map((e) => `<span class="ce-tag">${e}</span>`).join(' ') : '—'}</td>
@@ -530,12 +558,13 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
   $('ce-cards').addEventListener('click', async (e) => {
     const btn = (e.target as Element).closest('button');
     if (!btn) return;
-    const { edit, delete: del } = btn.dataset;
+    const { edit, delete: del, editDraft, deleteDraft } = btn.dataset;
     try {
       if (edit) {
         const { card } = await api(`/${edit}`);
         fillForm(card);
         editing = edit;
+        draftId = '';
         slugTouched = true;
         render();
         showEditor();
@@ -545,6 +574,22 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
         await api(`/${del}`, { method: 'DELETE' });
         if (editing === del) editing = '';
         say(`Deleted /card/${del}.`, 'ok');
+        loadList();
+      } else if (editDraft) {
+        const { card } = await api(`/${editDraft}`, {}, DRAFTS_API);
+        fillForm(card);
+        editing = '';
+        draftId = editDraft;
+        // A link or date line the editor filled in itself keeps following the title and gift.
+        slugTouched = !!card.slug && card.slug !== slugify(card.title);
+        autoFooter = await defaultFooter(card.product, card.lang).catch(() => '');
+        showEditor();
+        say('Editing a draft. Nobody can open it until you publish it.');
+      } else if (deleteDraft) {
+        if (!confirm("Delete this draft? This can't be undone.")) return;
+        await api(`/${deleteDraft}`, { method: 'DELETE' }, DRAFTS_API);
+        draftChanges.set(deleteDraft, null);
+        say('Deleted the draft.', 'ok');
         loadList();
       }
     } catch (err) {
@@ -566,8 +611,11 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
     working = true;
     showProgress('Publishing the card…');
     try {
-      const saved = await api(`/${card.slug}`, { method: 'PUT', body: JSON.stringify(card) });
+      const saved = await api(`/${card.slug}`, { method: 'PUT', body: JSON.stringify({ ...card, draft: draftId }) });
       editing = card.slug;
+      if (draftId) draftChanges.set(draftId, null); // published: the Worker removed the draft
+      draftId = '';
+      saveDraftBtn.hidden = true;
       loaded = saved.card;
       let message = `Published: ${link}.`;
       say(message, 'ok', true);
@@ -603,6 +651,31 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
     }
   });
 
+  // Save without publishing: no page, no invoice, no emails. Then back to the list, like publishing.
+  const saveDraftBtn = $<HTMLButtonElement>('ce-save-draft');
+  saveDraftBtn.addEventListener('click', async () => {
+    const result = tidyDraft(readForm());
+    if ('error' in result) return say(result.error, 'error');
+    if (LOCAL) return say('Saving drafts only works on tangogarden.de.', 'error');
+    draftId ||= crypto.randomUUID();
+    saveDraftBtn.disabled = true;
+    working = true;
+    showProgress('Saving the draft…');
+    try {
+      const { draft } = await api(`/${draftId}`, { method: 'PUT', body: JSON.stringify(result.card) }, DRAFTS_API);
+      draftChanges.set(draftId, draft);
+      delete form.dataset.dirty;
+      showPublished('Draft saved. It is not published and no emails were sent.');
+    } catch (err) {
+      working = false;
+      doneDialog.close();
+      say((err as Error).message, 'error');
+    } finally {
+      working = false;
+      saveDraftBtn.disabled = false;
+    }
+  });
+
   // After publishing: the result in a popup, then back to the list.
   // While it works the popup shows what's happening (no OK, Esc does nothing);
   // once done, the result, then back to the list after a few seconds.
@@ -634,6 +707,7 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
   function showEditor() {
     $('ce-list').hidden = true;
     $('ce-editor').hidden = false;
+    saveDraftBtn.hidden = !!editing; // a published card is already live
     render();
     fitDesktop();
     window.scrollTo({ top: 0 });
@@ -694,12 +768,13 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
     autoFooter = '';
     fillForm(EMPTY_CARD);
     editing = '';
+    draftId = '';
     slugTouched = false;
     say('');
     showEditor();
   });
   $('ce-back').addEventListener('click', () => {
-    if (form.dataset.dirty && !confirm('Back to all cards? Unpublished changes are lost.')) return;
+    if (form.dataset.dirty && !confirm('Back to all cards? Unsaved changes are lost.')) return;
     showList();
   });
 
@@ -1149,6 +1224,10 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
     color: var(--green);
     white-space: nowrap;
     margin: 1px 0;
+  }
+  .ce-table :global(.ce-tag-draft) {
+    background: #f6e3c5;
+    color: #7a4310;
   }
   .ce-table :global(.ce-row-actions) {
     white-space: nowrap;

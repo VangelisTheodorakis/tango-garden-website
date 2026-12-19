@@ -2,12 +2,15 @@
  * Card routes of the tango-garden-gardeners Worker.
  *
  *   GET    /card/<slug>                        public card page (or the "opened" page)
- *   GET    /gardeners-area/api/cards           list, for the editor
+ *   GET    /gardeners-area/api/cards           list of cards and drafts, for the editor
  *   GET    /gardeners-area/api/cards/<slug>    one card, to edit it
  *   PUT    /gardeners-area/api/cards/<slug>    publish (create or replace)
  *   DELETE /gardeners-area/api/cards/<slug>    remove; the link then shows the "opened" page
  *   POST   /gardeners-area/api/cards/<slug>/send   email the invoice and/or the card
+ *   GET, PUT, DELETE /gardeners-area/api/card-drafts/<id>   an unpublished draft
  *
+ * A draft is stored apart (`draft:<id>`, the id made by the editor), so it has no
+ * public page and no invoice; publishing it (PUT card with `draft: id`) removes it.
  * Cards live in the KV namespace bound as CARDS, key `card:<slug>`, with the
  * title, names and date as metadata so the list needs no extra reads. Invoices
  * are kept apart (`invoice:TG-GIFTCARD-001`, numbered by `invoice-seq:giftcard`)
@@ -17,11 +20,14 @@
  * itself (Origin), so another page can't post with the signed-in cookie.
  */
 import { verifyAccess } from './access.js';
-import { EXAMPLE_CARDS, PAGE_HEADERS, PRODUCTS, SLUG_RE, cardPage, gonePage, isExample, validateCard } from './cards.js';
+import { EXAMPLE_CARDS, PAGE_HEADERS, PRODUCTS, SLUG_RE, cardPage, gonePage, isExample, tidyDraft, validateCard } from './cards.js';
 import { cardEmail, invoiceDocument, invoiceEmail } from '../../src/lib/card-emails.js';
 
 const API = '/gardeners-area/api/cards';
+const DRAFTS = '/gardeners-area/api/card-drafts/';
 const key = (slug) => `card:${slug}`;
+const draftKey = (id) => `draft:${id}`;
+const DRAFT_ID_RE = /^[a-f0-9-]{36}$/;
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -76,18 +82,13 @@ export async function handleCards(request, env, url) {
   if (!(await verifyAccess(request, env))) return json({ error: 'unauthorized' }, 401);
   if (!env.CARDS) return json({ error: 'Card storage (KV namespace CARDS) is not set up yet.' }, 503);
 
+  if (url.pathname.startsWith(DRAFTS)) return handleDraft(request, env, url);
+
   const rest = url.pathname.slice(API.length);
   if (rest === '' || rest === '/') {
     if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405);
-    const cards = [];
-    let cursor;
-    do {
-      const page = await env.CARDS.list({ prefix: 'card:', cursor });
-      for (const k of page.keys) cards.push({ slug: k.name.slice(5), ...(k.metadata ?? {}) });
-      cursor = page.list_complete ? undefined : page.cursor;
-    } while (cursor);
-    cards.sort((a, b) => String(b.updated ?? '').localeCompare(String(a.updated ?? '')));
-    return json({ cards });
+    const [cards, drafts] = await Promise.all([listKeys(env, 'card:', 'slug'), listKeys(env, 'draft:', 'id')]);
+    return json({ cards, drafts });
   }
 
   const [slug, action] = rest.replace(/^\//, '').replace(/\/$/, '').split('/');
@@ -132,7 +133,43 @@ export async function handleCards(request, env, url) {
   };
   card.published = before?.published ?? before?.updated ?? card.updated; // first publication
   await saveCard(env, card);
+  if (DRAFT_ID_RE.test(input.draft ?? '')) await env.CARDS.delete(draftKey(input.draft));
   return json({ card });
+}
+
+/** Everything under a key prefix, from the metadata, newest first. */
+async function listKeys(env, prefix, name) {
+  const items = [];
+  let cursor;
+  do {
+    const page = await env.CARDS.list({ prefix, cursor });
+    for (const k of page.keys) items.push({ ...(k.metadata ?? {}), [name]: k.name.slice(prefix.length) });
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return items.sort((a, b) => String(b.updated ?? '').localeCompare(String(a.updated ?? '')));
+}
+
+async function handleDraft(request, env, url) {
+  const id = url.pathname.slice(DRAFTS.length);
+  if (!DRAFT_ID_RE.test(id)) return json({ error: 'not found' }, 404);
+  if (request.method === 'GET') {
+    const card = await env.CARDS.get(draftKey(id), 'json');
+    return card ? json({ card }) : json({ error: 'This draft no longer exists.' }, 404);
+  }
+  if (!['PUT', 'DELETE'].includes(request.method)) return json({ error: 'method not allowed' }, 405);
+  if (request.headers.get('origin') !== url.origin) return json({ error: 'forbidden' }, 403);
+  if (request.method === 'DELETE') {
+    await env.CARDS.delete(draftKey(id));
+    return json({ deleted: id });
+  }
+  const result = tidyDraft(await request.json().catch(() => null));
+  if ('error' in result) return json({ error: result.error }, 400);
+  const card = { ...result.card, updated: new Date().toISOString() };
+  const metadata = {};
+  for (const k of ['title', 'updated', 'senderName', 'recipientName', 'product', 'amount']) metadata[k] = card[k] || undefined;
+  if (card.lang === 'de') metadata.lang = 'de';
+  await env.CARDS.put(draftKey(id), JSON.stringify(card), { metadata });
+  return json({ draft: { id, ...metadata } });
 }
 
 function saveCard(env, card) {

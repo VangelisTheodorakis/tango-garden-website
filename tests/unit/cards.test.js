@@ -202,6 +202,38 @@ describe('cards Worker', () => {
     }
   });
 
+  it('saves unfinished drafts, shows them only behind Access, and removes one when it is published', async () => {
+    const env = { CARDS: fakeKv() };
+    const id = '3f2b8c1e-0d4a-4c57-9a55-0c8f6f1b2d11';
+    const path = `/gardeners-area/api/card-drafts/${id}`;
+    const origin = { origin: 'https://tangogarden.de' };
+    const save = (body, headers = origin) => call(env, path, { method: 'PUT', headers, body: JSON.stringify(body) });
+
+    expect((await save({})).status).toBe(400); // nothing written yet
+    expect((await save({ title: 'x' }, { ...origin, 'x-test-anon': '1' })).status).toBe(401);
+    expect((await save({ title: 'x' }, { origin: 'https://evil.example' })).status).toBe(403);
+    expect(env.CARDS.store.size).toBe(0);
+
+    // Half a card, with an email still being typed and the address already filled in.
+    expect((await save({ title: 'For my Jini', slug: 'for-my-jini', invoiceEmail: 'duc@' })).status).toBe(200);
+    expect((await call(env, path, { headers: { 'x-test-anon': '1' } })).status).toBe(401);
+    expect((await (await call(env, path)).json()).card).toMatchObject({ title: 'For my Jini', invoiceEmail: 'duc@' });
+    const list = async () => (await call(env, '/gardeners-area/api/cards')).json();
+    expect(await list()).toMatchObject({ cards: [], drafts: [{ id, title: 'For my Jini' }] });
+    for (const p of ['for-my-jini', id]) expect((await call(env, `/card/${p}`)).status).toBe(404);
+
+    // A refused publish keeps the draft; a good one replaces it.
+    expect((await put(env, { ...jini, message: '', draft: id })).status).toBe(400);
+    expect((await list()).drafts).toHaveLength(1);
+    const { card } = await (await put(env, { ...jini, draft: id })).json();
+    expect(card).not.toHaveProperty('draft');
+    expect(await list()).toMatchObject({ cards: [{ slug: 'for-my-jini' }], drafts: [] });
+
+    await save({ title: 'Another' });
+    await call(env, path, { method: 'DELETE', headers: origin });
+    expect((await list()).drafts).toEqual([]);
+  });
+
   it('keeps the first publication date when a card is republished', async () => {
     const env = { CARDS: fakeKv() };
     const first = (await (await put(env, jini)).json()).card;
