@@ -1,0 +1,98 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * Uploading a sign-up list in Event confirmations. Sending is switched off on
+ * localhost, so the built page runs under the real address with every request
+ * answered here: nothing reaches the live site, and no email is ever sent.
+ */
+const EVENT = { slug: 'pop-up', title: 'Pop-up', date: '2027-05-08', start: '19:00', end: '21:00', place: 'Studio', checklist: ['Arrive early.'], updated: 'v1' };
+
+test.describe('sending event confirmations', () => {
+  let sends;
+  let known;
+  let failSend;
+  test.beforeEach(async ({ page, baseURL }) => {
+    sends = [];
+    known = ['ana@example.com'];
+    failSend = false;
+    await page.clock.install({ time: new Date('2027-04-01T12:00:00+02:00') });
+    await page.route('**/*', async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (!url.pathname.includes('/api/')) return route.fulfill({ response: await route.fetch({ url: baseURL + url.pathname }) });
+      const last = url.pathname.split('/').pop();
+      const body = req.method() === 'GET' ? null : req.postDataJSON();
+      if (last === 'events') return route.fulfill({ json: { events: [EVENT] } });
+      if (last === 'sent-counts') return route.fulfill({ json: { counts: {} } });
+      if (last === 'check') {
+        return route.fulfill({ json: { fresh: body.recipients.filter((r) => !known.includes(r)), contacted: body.recipients.filter((r) => known.includes(r)) } });
+      }
+      if (last === 'send') {
+        if (failSend) return route.fulfill({ status: 502, json: { error: 'The mailer could not do it.' } });
+        sends.push(body);
+        return route.fulfill({ json: { sent: body.recipients, skipped: [], failed: [] } });
+      }
+      return route.fulfill({ json: { event: EVENT } });
+    });
+    await page.goto('https://tangogarden.de/gardeners-area/emails');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  });
+  test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
+  const upload = (page, addresses) =>
+    page.locator('#pe-sheet').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(`Name,Email\n${addresses.map((a) => `X,${a}`).join('\n')}`) });
+  const message = (page) => page.locator('#pe-dialog-msg');
+
+  test('a new participant gets the email by itself after the countdown', async ({ page }) => {
+    await upload(page, ['ana@example.com', 'new@uni.de']);
+    await expect(message(page)).toContainText('to 1 person: new@uni.de? 1 on the list already got it');
+    await page.clock.runFor(9000);
+    await expect(page.locator('#pe-dialog-yes')).toHaveText('Sending in 1 s');
+    expect(sends).toEqual([]);
+    await page.clock.runFor(1500);
+    await expect(message(page)).toHaveText('Sent to 1 person.');
+    expect(sends).toEqual([{ recipients: ['new@uni.de'], again: false, updated: 'v1' }]);
+    await page.locator('#pe-dialog').getByRole('button', { name: 'OK' }).click();
+    await expect(page.locator('#pe-send')).toHaveText('No one new');
+  });
+
+  test('Cancel sends nothing, also later', async ({ page }) => {
+    await upload(page, ['new@uni.de']);
+    await page.locator('#pe-dialog-no').click();
+    await page.clock.runFor(20000);
+    await expect(page.locator('#pe-status')).toContainText('Nothing was sent');
+    expect(sends).toEqual([]);
+    await expect(page.locator('#pe-send')).toHaveText('Send to 1');
+  });
+
+  test('no one new: no countdown, no email', async ({ page }) => {
+    await upload(page, ['ana@example.com']);
+    await expect(message(page)).toContainText('No one new');
+    await page.clock.runFor(20000);
+    expect(sends).toEqual([]);
+  });
+
+  test('people who already got it only get it again after a click', async ({ page }) => {
+    await page.locator('#pe-again').check();
+    await upload(page, ['ana@example.com']);
+    await expect(message(page)).toContainText('includes people who already got it');
+    await page.clock.runFor(20000);
+    expect(sends).toEqual([]);
+    await page.locator('#pe-dialog-yes').click();
+    await expect(message(page)).toHaveText('Sent to 1 person.');
+    expect(sends[0].again).toBe(true);
+    await expect(page.locator('#pe-again')).not.toBeChecked();
+  });
+
+  test('a long list goes in parts, and an error says what is certain', async ({ page }) => {
+    await upload(page, Array.from({ length: 45 }, (_, i) => `p${i}@example.com`));
+    await page.locator('#pe-dialog-yes').click();
+    await expect(message(page)).toHaveText('Sent to 45 people.');
+    expect(sends.map((s) => s.recipients.length)).toEqual([20, 20, 5]);
+    await page.locator('#pe-dialog').getByRole('button', { name: 'OK' }).click();
+    failSend = true;
+    await upload(page, ['late@example.com']);
+    await page.locator('#pe-dialog-yes').click();
+    await expect(message(page)).toContainText('Sent to 0 people for sure');
+  });
+});

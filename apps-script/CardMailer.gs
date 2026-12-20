@@ -22,8 +22,8 @@
  *   After changing this file: Deploy > Manage deployments > Edit > New version,
  *   so the URL stays the same.
  *
- * It also makes the Gmail drafts of the participant emails
- * (/gardeners-area/emails): body.draft instead of body.messages, see createDraft_.
+ * It also sends the event confirmations (/gardeners-area/emails), one email per
+ * participant: body.send, see sendToEach_. Test drafts: body.draft, see createDraft_.
  * And it tells who already got one (body.contacted), see contacted_, and how many
  * got each event's email so far (body.sentCounts), see sentCounts_.
  *
@@ -39,6 +39,7 @@ function doPost(e) {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var secret = PropertiesService.getScriptProperties().getProperty('CARD_MAIL_SECRET');
     if (!secret || !sameText_(String(body.secret || ''), secret)) return reply_({ ok: false, error: 'unauthorized' });
+    if (body.send) return reply_(sendToEach_(body.send));
     if (body.draft) return reply_(createDraft_(body.draft));
     if (body.contacted) return reply_(contacted_(body.contacted));
     if (body.sentCounts) return reply_(sentCounts_());
@@ -82,10 +83,82 @@ function doPost(e) {
 }
 
 /**
- * Participant emails (/gardeners-area/emails): makes a Gmail draft instead of
- * sending, so it can be checked and sent by hand. From bookings@, everyone in
- * BCC, To = bookings@ itself (keeps the addresses private). A test draft has
- * no BCC and goes to the signed-in team member.
+ * Event confirmations (/gardeners-area/emails): one email per participant, sent
+ * right away, addressed only to them, so no copy reaches our own inbox.
+ * Nobody gets an event's email twice, even if a list is uploaded again or two
+ * people send at once: everyone who already got it is skipped here (unless
+ * s.again). Each email gets the Gmail label LABEL, which is how contacted_ and
+ * sentCounts_ find it later. Gmail's search can lag behind, so the last hours'
+ * sends are also remembered as hashes in the script's cache.
+ * s: { slug, to: [addresses], again, subject, html, text }
+ */
+var MAX_SEND = 20; // per request; the editor sends longer lists in parts
+var LABEL = 'event-confirmations';
+
+function sendToEach_(s) {
+  var to = s.to || [];
+  if (!to.length || to.length > MAX_SEND) return { ok: false, error: 'between 1 and ' + MAX_SEND + ' recipients at a time' };
+  for (var i = 0; i < to.length; i++) {
+    if (!EMAIL_RE_.test(String(to[i]))) return { ok: false, error: 'invalid address: ' + to[i] };
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(60000);
+  try {
+    var known = {};
+    if (!s.again) {
+      var before = contacted_({ slug: s.slug });
+      if (!before.ok) return before;
+      before.addresses.forEach(function (a) {
+        known[a] = true;
+      });
+    }
+    var cache = CacheService.getScriptCache();
+    var label = GmailApp.getUserLabelByName(LABEL) || GmailApp.createLabel(LABEL);
+    var options = { htmlBody: String(s.html || ''), name: 'Tango Garden Team', from: FROM, replyTo: REPLY_TO };
+    var result = { ok: true, sent: [], skipped: [], failed: [] };
+    to.forEach(function (address) {
+      var a = String(address).toLowerCase();
+      var key = sentKey_(s.slug, a);
+      if (!s.again && (known[a] || cache.get(key))) return result.skipped.push(a);
+      known[a] = true;
+      var draft = null;
+      var message;
+      try {
+        // Through a draft, because sending one gives the message back, for the label.
+        draft = GmailApp.createDraft(a, String(s.subject || ''), String(s.text || ''), options);
+        message = draft.send();
+      } catch (err) {
+        console.error(err);
+        result.failed.push({ to: a, error: String(err && err.message ? err.message : err) });
+        try {
+          if (draft) draft.deleteDraft();
+        } catch (ignored) {
+          // The draft is gone already.
+        }
+        return;
+      }
+      result.sent.push(a);
+      try {
+        cache.put(key, '1', 21600); // 6 hours, the longest there is
+        message.getThread().addLabel(label);
+      } catch (err) {
+        console.error('label', err); // the email is out: never report it as failed
+      }
+    });
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function sentKey_(slug, address) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, slug + ' ' + address));
+}
+
+/**
+ * Makes a Gmail draft instead of sending: the test of an event confirmation, to
+ * the signed-in team member. (Until December 2026 also the real ones, with
+ * everyone in BCC and To = bookings@ itself.)
  */
 var MAX_BCC = 450;
 var EMAIL_RE_ = /^[^\s@<>"',;:()]+@[^\s@<>"',;:()]+\.[a-z]{2,}$/i;
@@ -105,9 +178,9 @@ function createDraft_(d) {
 }
 
 /**
- * Who already got an event's participant email: the addresses on every message
- * from bookings@ to itself (that is how createDraft_ addresses them) whose body
- * links the event's calendar file. Read from Sent and from drafts still waiting,
+ * Who already got an event's confirmation: the addresses on every message from
+ * bookings@ with our label (sendToEach_) or to itself (the BCC drafts until
+ * December 2026) whose body links the event's calendar file. Read from Sent and from drafts still waiting,
  * so nothing has to be stored, and editing the subject in Gmail doesn't matter.
  * Emails made by hand count too if their subject says "You're in" and they link
  * <slug>.ics (ESN, Dec 2026: /calendar/esn-tango-class-13-dec.ics).
@@ -117,7 +190,7 @@ function contacted_(c) {
   var slug = String(c.slug || '');
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) return { ok: false, error: 'invalid event' };
   var link = '/' + slug + '.ics';
-  var query = '(in:sent OR in:drafts) from:' + FROM + ' (to:' + FROM + ' OR subject:"You\'re in")';
+  var query = '(in:sent OR in:drafts) from:' + FROM + ' (label:' + LABEL + ' OR to:' + FROM + ' OR subject:"You\'re in")';
   var found = {};
   for (var start = 0; ; start += 100) {
     var threads = GmailApp.search(query, start, 100);
@@ -143,7 +216,7 @@ function contacted_(c) {
  * Same messages as contacted_, so emails made by hand count too.
  */
 function sentCounts_() {
-  var query = 'in:sent from:' + FROM + ' (to:' + FROM + ' OR subject:"You\'re in")';
+  var query = 'in:sent from:' + FROM + ' (label:' + LABEL + ' OR to:' + FROM + ' OR subject:"You\'re in")';
   var people = {}; // slug -> { address: true }
   for (var start = 0; ; start += 100) {
     var threads = GmailApp.search(query, start, 100);

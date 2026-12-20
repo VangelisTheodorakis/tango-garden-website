@@ -4,10 +4,9 @@
  *
  * Fill in a one-off event (pop-up class, collaboration), add its banner, see
  * the confirmation email as participants will, then upload the sign-up
- * spreadsheet (.xlsx or .csv): the addresses are read in the browser and the
- * Worker has the Apps Script mailer make a Gmail draft in the bookings@
- * account, everyone in BCC. Nothing is sent from here: the draft is checked
- * and sent by hand in Gmail.
+ * spreadsheet (.xlsx or .csv): the addresses are read in the browser, and
+ * everyone new on it gets their own email from bookings@ after a short countdown
+ * (Worker -> Apps Script mailer, which never sends an event's email twice).
  *
  * Events (no participant data) are stored by the tango-garden-gardeners Worker
  * in KV (workers/gardeners-api/events-api.js), which also serves each event's
@@ -24,7 +23,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
 
 <BaseLayout
   title="Event confirmations | Gardeners' Area | Tango Garden"
-  description="Prepare the confirmation email for an event's participants as a Gmail draft."
+  description="Send the confirmation email to an event's participants."
   canonical="https://tangogarden.de/gardeners-area/emails"
   noindex
   analytics={false}
@@ -35,7 +34,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
       <header class="pe-head">
         <div>
           <h1>Event confirmations</h1>
-          <p class="pe-sub">The confirmation email for an event, prepared as a Gmail draft from bookings@.</p>
+          <p class="pe-sub">The confirmation email for an event, sent from bookings@ to everyone new on the sign-up list.</p>
         </div>
         <div class="pe-head-links">
           <button type="button" class="pe-link" id="pe-to-list" hidden>← Events</button>
@@ -129,7 +128,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
         <fieldset class="pe-panel pe-people pe-drop" id="pe-people">
           <legend>Participants</legend>
           <label class="pe-btn pe-file">Upload sign-ups (.xlsx or .csv)<input type="file" id="pe-sheet" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" /></label>
-          <p class="pe-note">Or drop the file anywhere in this box. Read in this browser; only the email addresses found go on, to the Gmail draft. They are not stored.</p>
+          <p class="pe-note">Or drop the file anywhere in this box. Everyone new on it gets the email by itself after 10 seconds; you can cancel until then. The file is read in this browser, and the addresses are not stored here.</p>
           <label class="pe-field">
             <span>Email addresses, one per line</span>
             <textarea id="pe-recipients" rows="7" spellcheck="false" autocomplete="off" placeholder="name@example.com"></textarea>
@@ -139,9 +138,9 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
           <label class="pe-check"><input type="checkbox" id="pe-again" /> <span>Also include people who already got this email</span></label>
           <div class="pe-actions">
             <button type="button" class="pe-btn" id="pe-test">Test draft to me</button>
-            <button type="button" class="pe-btn pe-primary" id="pe-draft" disabled>Create draft</button>
+            <button type="button" class="pe-btn pe-primary" id="pe-send" disabled>Send</button>
           </div>
-          <p class="pe-note">The draft lands in Drafts of the account that sends as bookings@: To bookings@, participants in BCC. Check it and send it from Gmail.</p>
+          <p class="pe-note">Each participant gets their own email, so nobody sees the others and no copy comes to our inbox. All of them are in Gmail under Sent, with the label “event-confirmations”.</p>
         </fieldset>
       </form>
 
@@ -161,9 +160,11 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
 </BaseLayout>
 
 <script>
+  import { guardUnsaved } from '../../lib/unsaved';
   import {
     DEFAULT_CHECKLIST,
     MAX_RECIPIENTS,
+    MAX_SEND,
     SLUG_RE,
     defaultIntro,
     defaultSubject,
@@ -178,7 +179,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
   const FIELDS = ['title', 'slug', 'date', 'start', 'end', 'place', 'address', 'mapsUrl', 'price', 'whatsapp', 'subject', 'intro', 'checklist'] as const;
 
-  type Ev = Record<(typeof FIELDS)[number], string> & { banner?: string; drafts?: { at: string; test: boolean; count: number }[] };
+  type Ev = Record<(typeof FIELDS)[number], string> & { banner?: string; updated?: string; drafts?: { at: string; test: boolean; count: number }[] };
   type Listed = { slug: string; title?: string; date?: string; drafts?: { at: string; test: boolean; count: number }[] };
 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -198,6 +199,13 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   let copying = false; // a new event filled in from another one: its link follows title + date
   let banner: { base64: string; dataUrl: string } | null = null; // a new image, not saved yet
   let removeBanner = false;
+
+  // Unsaved changes: the event's fields and banner differ from when it was opened or last saved.
+  // The participant list doesn't count: it is never saved.
+  const state = () => JSON.stringify([FIELDS.map((k) => field(k).value), banner?.dataUrl, removeBanner]);
+  let unchanged = '';
+  let sending = false;
+  const mayLeave = guardUnsaved(() => sending || (!$('pe-editor').hidden && state() !== unchanged));
 
   // Results and errors also open a popup: the status line is at the top of a
   // long form, out of sight when the buttons at the bottom are clicked.
@@ -400,14 +408,14 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     const parts = [`${good.length} participant${good.length === 1 ? '' : 's'}`];
     if (lines.length - bad.length > good.length) parts.push(`${lines.length - bad.length - good.length} duplicate(s) left out`);
     if (bad.length) parts.push(`not an email address: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}`);
-    if (good.length > MAX_RECIPIENTS) parts.push(`at most ${MAX_RECIPIENTS} per email`);
+    if (good.length > MAX_RECIPIENTS) parts.push(`at most ${MAX_RECIPIENTS} at once`);
     count.classList.toggle('is-error', bad.length > 0 || good.length > MAX_RECIPIENTS);
-    const btn = $<HTMLButtonElement>('pe-draft');
+    const btn = $<HTMLButtonElement>('pe-send');
     const left = again.checked ? 0 : contacted.length;
     if (contacted.length) parts.push(`${contacted.length} already got this email`, `${good.length - contacted.length} new`);
     count.textContent = parts.join(' · ');
     btn.disabled = good.length <= left || bad.length > 0 || good.length > MAX_RECIPIENTS;
-    btn.textContent = good.length > left ? `Create draft for ${good.length - left}` : good.length ? 'No one new' : 'Create draft';
+    btn.textContent = good.length > left ? `Send to ${good.length - left}` : good.length ? 'No one new' : 'Send';
     const skipped = $('pe-skipped');
     skipped.hidden = !left;
     skipped.textContent = left ? `Left out: ${contacted.join(', ')}` : '';
@@ -428,16 +436,10 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
       recipients.value = found.join('\n');
       contacted = [];
       const people = updateCount();
-      let result = `${found.length} email address${found.length === 1 ? '' : 'es'} found in ${file.name}.`;
-      // An event that was never saved has no earlier email to check for.
-      if (saved && !LOCAL && people.length <= MAX_RECIPIENTS) {
-        say(`${result} Checking who already got this email…`, 'busy');
-        const { fresh, contacted: had } = await checkContacted(saved.slug, people);
-        result += had.length
-          ? ` ${had.length} already got this email, ${fresh.length} ${fresh.length === 1 ? 'is' : 'are'} new.`
-          : ' No one on this list has had the email of this event yet.';
-      }
-      say(result, 'ok');
+      const result = `${found.length} email address${found.length === 1 ? '' : 'es'} found in ${file.name}.`;
+      if (LOCAL) return say(`${result} Sending only works on tangogarden.de.`, 'ok');
+      if (people.length > MAX_RECIPIENTS) return say(`${result} At most ${MAX_RECIPIENTS} can be sent at once.`, 'error');
+      await sendNew(true);
     } catch (err) {
       say(err instanceof Error ? err.message : 'That file could not be read.', 'error');
     }
@@ -504,6 +506,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
       removeBanner = false;
       slugInput.readOnly = true;
       copying = false;
+      unchanged = state();
       showBanner();
       if (!quiet) say(`Event saved. Its calendar file is live at tangogarden.de/event/${event.slug}.ics`, 'ok');
       return saved;
@@ -518,48 +521,92 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     save();
   });
 
-  async function draft(test: boolean) {
-    let people = updateCount();
-    const buttons = [$<HTMLButtonElement>('pe-test'), $<HTMLButtonElement>('pe-draft')];
-    buttons.forEach((b) => (b.disabled = true));
-    say(test ? 'Saving and making the test draft…' : again.checked ? 'Saving…' : 'Saving and checking who already got this email…', 'busy');
+  async function testDraft() {
+    const button = $<HTMLButtonElement>('pe-test');
+    button.disabled = true;
+    say('Saving and making the test draft…', 'busy');
     try {
       const ev = await save(true);
       if (!ev) return;
-      // Only the real draft asks first: a test reaches no participant.
-      if (!test) {
-        let left = '';
-        if (!again.checked) {
-          const check = await checkContacted(ev.slug, people);
-          people = check.fresh;
-          const n = check.contacted.length;
-          if (!people.length)
-            return say(`No draft made: everyone on this list (${n}) already got this email, or is in a draft waiting in Gmail.`, 'ok');
-          if (n) left = ` ${n} on the list already got this email, or ${n === 1 ? 'is' : 'are'} in a draft waiting in Gmail, and ${n === 1 ? 'is' : 'are'} left out.`;
-        }
-        const yes = await ask(
-          `Make a Gmail draft for ${people.length} participant${people.length === 1 ? '' : 's'} (BCC)?${left} Nothing is sent until you send it from Gmail.`,
-          `Create draft for ${people.length}`
-        );
-        if (!yes) return;
-        say('Making the draft…', 'busy');
-      }
-      const res = await api(`/${ev.slug}/draft`, { method: 'POST', body: JSON.stringify(test ? { test: true } : { recipients: people }) });
-      say(
-        test
-          ? `Test draft made, to ${res.to}. Find it in Gmail → Drafts (account that sends as bookings@), send it to yourself and check it.`
-          : `Draft made for ${res.count} participant${res.count === 1 ? '' : 's'}. Open Gmail → Drafts, check it, and send it.`,
-        'ok'
-      );
+      const res = await api(`/${ev.slug}/draft`, { method: 'POST', body: JSON.stringify({ test: true }) });
+      say(`Test draft made, to ${res.to}. Find it in Gmail → Drafts (account that sends as bookings@), send it to yourself and check it.`, 'ok');
     } catch (err) {
       say(err instanceof Error ? err.message : String(err), 'error');
     } finally {
-      buttons[0].disabled = false;
+      button.disabled = false;
+    }
+  }
+
+  const COUNTDOWN = 10; // seconds
+  const persons = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
+
+  /**
+   * Emails everyone on the list who didn't get this event's email yet. After an
+   * upload it goes by itself when the countdown ends; the button, and sending
+   * again to people who already got it, wait for a click.
+   */
+  async function sendNew(uploaded: boolean) {
+    const all = updateCount();
+    const resend = again.checked;
+    say(resend ? 'Saving…' : 'Saving and checking who already got this email…', 'busy');
+    const sent: string[] = [];
+    let timer = 0;
+    try {
+      const ev = await save(true);
+      if (!ev) return;
+      const people = resend ? all : (await checkContacted(ev.slug, all)).fresh;
+      const had = all.length - people.length;
+      if (!people.length) {
+        return say(`No one new: everyone on this list (${all.length}) already got this email, or is in a draft waiting in Gmail.`, 'ok');
+      }
+      const who = `${people.slice(0, 5).join(', ')}${people.length > 5 ? ` and ${people.length - 5} more` : ''}`;
+      const question = ask(
+        `Send “${ev.title}” (${fmtDate(ev.date)}) to ${persons(people.length)}: ${who}?${had ? ` ${had} on the list already got it and ${had === 1 ? 'is' : 'are'} left out.` : ''}${resend ? ' This includes people who already got it.' : ''}`,
+        'Send now'
+      );
+      if (uploaded && !resend) {
+        let left = COUNTDOWN;
+        const tick = () => ($('pe-dialog-yes').textContent = `Sending in ${left} s`);
+        tick();
+        timer = window.setInterval(() => {
+          left--;
+          if (left > 0) return tick();
+          clearInterval(timer);
+          reply(true);
+        }, 1000);
+      }
+      const yes = await question;
+      clearInterval(timer);
+      if (!yes) return say('Nothing was sent. The list is still here; use the Send button when you are ready.');
+
+      sending = true;
+      const failed: { to: string; error: string }[] = [];
+      let skipped = 0;
+      for (let i = 0; i < people.length; i += MAX_SEND) {
+        say(`Sending: ${sent.length} of ${people.length} done. Please keep this page open…`, 'busy');
+        const part = { recipients: people.slice(i, i + MAX_SEND), again: resend, updated: ev.updated };
+        const res = await api(`/${ev.slug}/send`, { method: 'POST', body: JSON.stringify(part) });
+        sent.push(...res.sent);
+        failed.push(...res.failed);
+        skipped += res.skipped.length;
+        contacted = [...new Set([...contacted, ...res.sent, ...res.skipped])];
+      }
+      again.checked = false;
+      const done = `Sent to ${persons(sent.length)}.${skipped ? ` ${skipped} already got it and ${skipped === 1 ? 'was' : 'were'} left out.` : ''}`;
+      if (failed.length) say(`${done} Not sent to ${failed.map((f) => f.to).join(', ')}: ${failed[0].error}`, 'error');
+      else say(done, 'ok');
+    } catch (err) {
+      const problem = err instanceof Error ? err.message : String(err);
+      // Some of the last part may be out already. The mailer skips those on the next try.
+      say(sending && !resend ? `${problem} Sent to ${persons(sent.length)} for sure. Press Send again for the rest: nobody gets it twice.` : problem, 'error');
+    } finally {
+      clearInterval(timer);
+      sending = false;
       updateCount();
     }
   }
-  $('pe-test').addEventListener('click', () => draft(true));
-  $('pe-draft').addEventListener('click', () => draft(false));
+  $('pe-test').addEventListener('click', testDraft);
+  $('pe-send').addEventListener('click', () => sendNew(false));
 
   // ---- List and editor ----
   const fmtDate = (iso?: string) =>
@@ -580,6 +627,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     updateCount();
     showBanner();
     render();
+    unchanged = state();
     $('pe-list').hidden = true;
     $('pe-editor').hidden = false;
     $('pe-to-list').hidden = false;
@@ -601,13 +649,17 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     showDate();
     copying = true;
     slugInput.value = copySlug();
+    unchanged = state();
     render();
     say(`Copy of "${source.title}". Set the new date (the link follows it), change what else differs, then save.`);
     if (source.banner) {
       try {
         const res = await fetch(`/event/${source.slug}/banner.jpg?v=${source.banner}`);
         if (res.ok && copying) {
-          banner = await toJpeg(await res.blob());
+          const jpeg = await toJpeg(await res.blob());
+          const untouched = state() === unchanged;
+          banner = jpeg;
+          if (untouched) unchanged = state();
           showBanner();
           render();
         }
@@ -748,7 +800,8 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     openEditor(null);
   });
   for (const id of ['pe-back', 'pe-to-list']) {
-    $(id).addEventListener('click', () => {
+    $(id).addEventListener('click', async () => {
+      if (!(await mayLeave())) return;
       say('');
       loadList();
     });

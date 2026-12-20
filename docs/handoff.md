@@ -229,18 +229,19 @@ count can't be undone (see open items).
 ## 7d. Event confirmations (/gardeners-area/emails; called Participant emails until December 2026)
 
 - **What:** the confirmation email for a one-off event (pop-up class, collaboration such as ESN or
-  Heilandt), made into a Gmail draft from bookings@ with every participant in BCC. Nothing is sent
-  from the dashboard: the draft is checked and sent by hand in Gmail.
+  Heilandt), sent from bookings@ to each participant separately (no BCC, no copy to our own inbox).
+  Until December 2026 it was a Gmail draft with everyone in BCC.
 - **Flow:** fill in the event (title, date, time, place, directions, price, WhatsApp link,
   "before you come" points), add a banner (any image, made into a 1120 px JPEG in the browser),
   save. Upload the sign-up sheet (.xlsx or .csv): it is read in the browser
-  (`src/lib/xlsx-cells.js`, no library) and only the addresses found go on. "Test draft to me"
-  makes a `[TEST]` draft to the signed-in team member; "Create draft" makes the real one
-  (To bookings@, participants BCC, at most 450).
-- **A second list for the same event:** an upload (and "Create draft" again) asks the mailer who already got this
-  event's email (`contacted_`: messages bookings@ → bookings@ in Sent or Drafts that link
-  `/event/<slug>.ics`) and makes the draft only for the others. Gmail is the record; nothing is
-  stored. If the check fails, no draft is made. A draft deleted in Gmail no longer counts.
+  (`src/lib/xlsx-cells.js`, no library) and only the addresses found go on. The event is saved,
+  and everyone new on the list gets the email after a 10-second countdown that can be cancelled. "Test draft to me"
+  makes a `[TEST]` draft to the signed-in team member; "Send" does the same as an upload, for a typed list.
+- **Nobody gets it twice:** an upload asks the mailer who already got this event's email (`contacted_`: messages from
+  bookings@ in Sent or Drafts that link `/event/<slug>.ics`, found by the Gmail label `event-confirmations`, or by
+  bookings@ → bookings@ for the old BCC ones) and `sendToEach_` checks again itself while sending. Gmail is the
+  record, so keep the label; the script only caches hashes of the last 6 hours. If the check fails, nothing is sent.
+  The Worker refuses events that are over and an older copy of a just-changed event. A draft deleted in Gmail no longer counts.
   The hand-made ESN email (28 Nov 2026) counts for an event saved with the link
   `esn-tango-class-13-dec`, the name of its calendar file.
   "Also include people who already got this email" skips the check (e.g. a change of time).
@@ -263,6 +264,9 @@ count can't be undone (see open items).
   route). The Access app on `/gardeners-area` covers the new page.
 - **Check after the first test draft:** links must be the real addresses (no `google.com/url`
   wrapper) and both images must show.
+
+**Unsaved changes:** the card and event editors ask before a link, "← Events" / "All cards" or closing the tab loses
+anything not saved (`src/lib/unsaved.ts`). An uploaded participant list doesn't count: it is never saved.
 
 ## 7e. Calendar (/gardeners-area#calendar)
 

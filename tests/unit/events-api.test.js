@@ -50,6 +50,8 @@ const event = {
 // A real JPEG starts with FF D8 FF, which is "/9j/" in base64.
 const jpeg = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 0, 16));
 
+const SEND = '/gardeners-area/api/events/heilandt-tango/send';
+
 describe('events API', () => {
   let env;
   let mailer;
@@ -85,21 +87,32 @@ describe('events API', () => {
     expect((await handleEvents(req, env, new URL(req.url))).status).toBe(403);
   });
 
-  it('asks the mailer for a BCC draft and never stores the addresses', async () => {
-    await call(env, 'PUT', '/gardeners-area/api/events/heilandt-tango', event);
-    const res = await call(env, 'POST', '/gardeners-area/api/events/heilandt-tango/draft', {
-      recipients: ['Ana@Example.com', 'ana@example.com', 'b@uni.de'],
-    });
-    expect(res.status).toBe(200);
-    const sent = JSON.parse(mailer.mock.calls[0][1].body);
-    expect(sent.secret).toBe('s3cret');
-    expect(sent.draft.bcc).toEqual(['ana@example.com', 'b@uni.de']);
-    expect(sent.draft.to).toBeUndefined(); // the script puts bookings@ in To
-    expect(sent.draft.subject).toBe("You're in: Heilandt × Tango Garden, Sun 17 Jan");
-    expect(sent.draft.html).toContain('https://tangogarden.de/event/heilandt-tango.ics');
-    const stored = JSON.stringify([...env.CARDS.store.values()]);
-    expect(stored).not.toContain('ana@example.com');
-    expect(stored).toContain('"count":2');
+  it('sends each participant their own email and never stores the addresses', async () => {
+    const { event: ev } = await (await call(env, 'PUT', '/gardeners-area/api/events/heilandt-tango', event)).json();
+    const answer = { sent: ['ana@example.com'], skipped: ['b@uni.de'], failed: [] };
+    mailer.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, ...answer })));
+    const res = await call(env, 'POST', SEND, { recipients: ['Ana@Example.com', 'ana@example.com', 'b@uni.de'], updated: ev.updated });
+    expect(await res.json()).toEqual(answer);
+    const { secret, send } = JSON.parse(mailer.mock.calls[0][1].body);
+    expect(secret).toBe('s3cret');
+    expect(send).toMatchObject({ slug: 'heilandt-tango', to: ['ana@example.com', 'b@uni.de'], again: false });
+    expect(send.subject).toBe("You're in: Heilandt × Tango Garden, Sun 17 Jan");
+    expect(send.html).toContain('https://tangogarden.de/event/heilandt-tango.ics');
+    expect(JSON.stringify([...env.CARDS.store.values()])).not.toContain('ana@example.com');
+  });
+
+  it('sends nothing for an older copy, a past event, a bad address or too many at once', async () => {
+    const { event: ev } = await (await call(env, 'PUT', '/gardeners-area/api/events/heilandt-tango', event)).json();
+    const many = Array.from({ length: 21 }, (_, i) => `p${i}@example.com`);
+    const ok = { recipients: ['a@b.de'], updated: ev.updated };
+    expect((await call(env, 'POST', SEND, { ...ok, updated: 'older' })).status).toBe(409);
+    expect((await call(env, 'POST', SEND, { ...ok, recipients: ['not-an-email'] })).status).toBe(400);
+    expect((await call(env, 'POST', SEND, { ...ok, recipients: many })).status).toBe(400);
+    vi.setSystemTime(new Date('2027-01-18T10:00:00Z'));
+    const past = await call(env, 'POST', SEND, ok);
+    vi.useRealTimers();
+    expect((await past.json()).error).toContain('over');
+    expect(mailer).not.toHaveBeenCalled();
   });
 
   it('sends a test draft only to the signed-in team member', async () => {
@@ -109,13 +122,6 @@ describe('events API', () => {
     expect(sent.draft.to).toBe('team@tangogarden.de');
     expect(sent.draft.bcc).toEqual([]);
     expect(sent.draft.subject.startsWith('[TEST] ')).toBe(true);
-  });
-
-  it('rejects bad addresses before calling the mailer', async () => {
-    await call(env, 'PUT', '/gardeners-area/api/events/heilandt-tango', event);
-    const res = await call(env, 'POST', '/gardeners-area/api/events/heilandt-tango/draft', { recipients: ['not-an-email'] });
-    expect(res.status).toBe(400);
-    expect(mailer).not.toHaveBeenCalled();
   });
 
   it('passes on how many got each event’s email, from the mailer', async () => {

@@ -1,5 +1,5 @@
 /**
- * Participant-email routes of the tango-garden-gardeners Worker.
+ * Event-confirmation routes of the tango-garden-gardeners Worker.
  *
  *   GET    /event/<slug>.ics                        public calendar file of the event
  *   GET    /event/<slug>/banner.jpg                 public banner image the email shows
@@ -8,17 +8,18 @@
  *   GET    /gardeners-area/api/events/<slug>        one event, to edit it
  *   PUT    /gardeners-area/api/events/<slug>        save (create or replace)
  *   DELETE /gardeners-area/api/events/<slug>        remove (its .ics and banner links stop working)
- *   POST   /gardeners-area/api/events/<slug>/draft  make the Gmail draft  { recipients: [...] } or { test: true }
+ *   POST   /gardeners-area/api/events/<slug>/draft  make a Gmail test draft to the signed-in team member
+ *   POST   /gardeners-area/api/events/<slug>/send   email each of { recipients: [...], again, updated } (at most MAX_SEND)
  *   POST   /gardeners-area/api/events/<slug>/check  who of { recipients: [...] } already got the email
  *
  * Events live in the CARDS KV namespace (key `event:<slug>`, banner bytes
  * `event-banner:<slug>`). Participants' addresses are never stored: they come
- * with the draft request, go to the Apps Script mailer (CardMailer.gs, which
- * makes the draft in the bookings@ account) and are forgotten.
+ * with the send request, go to the Apps Script mailer (CardMailer.gs, which
+ * sends from the bookings@ account and skips who already got it) and are forgotten.
  * Same Access check as the dashboard; writes must come from the site (Origin).
  */
 import { buildIcs } from '../../src/lib/ics.js';
-import { MAX_RECIPIENTS, SLUG_RE, eventEmail, icsInput, isEmail, validateEvent } from '../../src/lib/event-email.js';
+import { MAX_RECIPIENTS, MAX_SEND, SLUG_RE, eventEmail, icsInput, isEmail, validateEvent } from '../../src/lib/event-email.js';
 import { verifyAccess } from './access.js';
 
 const API = '/gardeners-area/api/events';
@@ -109,7 +110,7 @@ export async function handleEvents(request, env, url) {
 
   const [slug, action] = rest.replace(/^\//, '').replace(/\/$/, '').split('/');
   if (!SLUG_RE.test(slug ?? '')) return json({ error: 'invalid address' }, 400);
-  if (action && action !== 'draft' && action !== 'check') return json({ error: 'not found' }, 404);
+  if (action && !['draft', 'send', 'check'].includes(action)) return json({ error: 'not found' }, 404);
 
   if (request.method === 'GET' && !action) {
     const ev = await env.CARDS.get(key(slug), 'json');
@@ -133,7 +134,8 @@ export async function handleEvents(request, env, url) {
     return json({ error: 'The request is not valid JSON.' }, 400);
   }
 
-  if (action === 'draft') return makeDraft(env, slug, input, user);
+  if (action === 'draft') return makeTestDraft(env, slug, user);
+  if (action === 'send') return sendEmails(env, slug, input);
   if (action === 'check') return checkContacted(env, slug, input);
 
   const result = validateEvent(input);
@@ -213,32 +215,41 @@ async function checkContacted(env, slug, input) {
   });
 }
 
-/**
- * Renders the email and asks the mailer for a Gmail draft. A test goes only to
- * the signed-in team member, with [TEST] in the subject and no BCC.
- */
-async function makeDraft(env, slug, input, user) {
+/** A Gmail draft of the email, with [TEST] in the subject, only to the signed-in team member. */
+async function makeTestDraft(env, slug, user) {
   const ev = await env.CARDS.get(key(slug), 'json');
   if (!ev) return json({ error: 'Save the event first.' }, 404);
-
-  const test = input.test === true;
-  let recipients = [];
-  if (!test) {
-    const read = readRecipients(input);
-    if (read.error) return json({ error: read.error }, 400);
-    recipients = read.recipients;
-  }
-
   const email = eventEmail(ev);
-  const draft = test
-    ? { to: user, bcc: [], subject: `[TEST] ${email.subject}`, html: email.html, text: email.text }
-    : { bcc: recipients, subject: email.subject, html: email.html, text: email.text };
-
-  const asked = await askMailer(env, { draft });
+  const asked = await askMailer(env, {
+    draft: { to: user, bcc: [], subject: `[TEST] ${email.subject}`, html: email.html, text: email.text },
+  });
   if (asked.error) return json({ error: asked.error }, asked.status);
 
-  // Only when and how many: the addresses themselves are not kept.
-  ev.drafts = [...(ev.drafts ?? []), { at: new Date().toISOString(), test, count: recipients.length }].slice(-10);
+  ev.drafts = [...(ev.drafts ?? []), { at: new Date().toISOString(), test: true, count: 0 }].slice(-10);
   await save(env, ev);
-  return json({ ok: true, test, count: recipients.length, to: test ? user : null });
+  return json({ ok: true, to: user });
+}
+
+/**
+ * Sends the email to each participant separately. The mailer skips everyone who
+ * already got it (unless `again`), so a repeated request never sends twice.
+ */
+async function sendEmails(env, slug, input) {
+  const ev = await env.CARDS.get(key(slug), 'json');
+  if (!ev) return json({ error: 'Save the event first.' }, 404);
+  // KV can serve an older copy for a minute after a save: never email that one.
+  if (ev.updated !== input.updated) {
+    return json({ error: 'The event was changed a moment ago and is not ready everywhere yet. Nothing was sent: try again in a minute.' }, 409);
+  }
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());
+  if (ev.date < today) return json({ error: 'This event is over, so nothing was sent.' }, 409);
+  const { recipients, error } = readRecipients(input);
+  if (error) return json({ error }, 400);
+  if (recipients.length > MAX_SEND) return json({ error: `At most ${MAX_SEND} participants at a time.` }, 400);
+
+  const { subject, html, text } = eventEmail(ev);
+  const asked = await askMailer(env, { send: { slug, to: recipients, again: input.again === true, subject, html, text } });
+  if (asked.error) return json({ error: asked.error }, asked.status);
+  const { sent = [], skipped = [], failed = [] } = asked.answer;
+  return json({ sent, skipped, failed });
 }

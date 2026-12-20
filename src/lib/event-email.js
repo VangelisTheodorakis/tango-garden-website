@@ -20,6 +20,8 @@ export const SITE = 'https://tangogarden.de';
 export const LOGO_URL = `${SITE}/assets/email/tango-garden-logo.png`;
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const MAX_RECIPIENTS = 450;
+/** Emails per request to the mailer (MAX_SEND in CardMailer.gs). */
+export const MAX_SEND = 20;
 
 export const DEFAULT_CHECKLIST = [
   'Arrive 10 minutes early so we can start on time.',
