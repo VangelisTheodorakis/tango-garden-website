@@ -901,15 +901,23 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     color: #a33a1c;
     font-weight: 600;
   }
+  /* One size for every message, so the popup doesn't jump while sending. */
   .pe-dialog {
     margin: auto;
-    max-width: min(440px, calc(100vw - 32px));
+    box-sizing: border-box;
+    width: min(440px, calc(100vw - 32px));
+    min-height: 170px;
     border: 1px solid #e2dcc0;
     border-radius: 14px;
     padding: 22px 22px 18px;
     background: #fffdf6;
     color: var(--text);
     text-align: center;
+  }
+  .pe-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
   }
   .pe-dialog::backdrop {
     background: rgba(30, 36, 14, 0.45);

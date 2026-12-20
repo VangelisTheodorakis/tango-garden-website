@@ -92,6 +92,22 @@ test.describe('sending event confirmations', () => {
     await expect(page.locator('#pe-again')).not.toBeChecked();
   });
 
+  test('the popup keeps one size from saving to sent', async ({ page }) => {
+    await page.locator('#pe-recipients').fill('new@uni.de');
+    const size = async () => {
+      const { width, height } = await page.locator('#pe-dialog').boundingBox();
+      return `${Math.round(width)}x${Math.round(height)}`;
+    };
+    let release;
+    await page.route('**/send', (route) => new Promise((r) => (release = r)).then(() => route.fallback()));
+    await sendButton(page).click();
+    await expect(message(page)).toContainText('Sending: 0 of 1');
+    const busy = await size();
+    release();
+    await expect(message(page)).toHaveText('Sent to 1 person.');
+    expect(await size()).toBe(busy);
+  });
+
   test('a long list goes in parts, and an error says what is certain', async ({ page }) => {
     await upload(page, Array.from({ length: 45 }, (_, i) => `p${i}@example.com`));
     await sendButton(page).click();
