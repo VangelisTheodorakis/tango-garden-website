@@ -43,7 +43,7 @@ ACCESS_TEAM_DOMAIN = "tangogarden.cloudflareaccess.com"
 GSC_SITE = "sc-domain:tangogarden.de"
 # The "Tango Garden" Google calendar (its settings > Integrate calendar > Calendar ID),
 # shared with the GA_SA_KEY service account as "Make changes to events". Empty: not set up yet.
-GOOGLE_CALENDAR_ID = ""
+GOOGLE_CALENDAR_ID = "c_56cfb770fde2aad6246ae9fe9344ab3349fbbd2f7fc8423e4113f1d45560e92a@group.calendar.google.com"
 # Card test sends: an invoice to one of these addresses is a test. It gets the
 # number TG-GIFTCARD-123 and is never stored, so the real count is untouched.
 TEST_EMAILS = "van.theodorakis@gmail.com,yovanna.hhr@gmail.com"
