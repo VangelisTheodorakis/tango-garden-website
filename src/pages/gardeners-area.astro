@@ -7,8 +7,11 @@
  * Worker (workers/gardeners-api), which reads GA4. No analytics on this page,
  * not indexed, not in the sitemap. On localhost there is no API, so the page
  * shows clearly marked demo numbers for layout work.
+ *
+ * The Calendar button swaps the numbers for src/components/GardenersCalendar.astro.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
+import GardenersCalendar from '../components/GardenersCalendar.astro';
 ---
 
 <BaseLayout
@@ -24,14 +27,19 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         <h1>Gardeners' Area</h1>
         <p class="gd-sub">How people find the courses and sign up.</p>
       </div>
-      <a class="gd-cards-btn" href="/gardeners-area/cards">✉️ Personal cards</a>
-      <a class="gd-cards-btn gd-emails-btn" href="/gardeners-area/emails">📨 Participant emails</a>
+      <nav class="gd-nav" aria-label="Gardeners' Area">
+        <button type="button" class="gd-cards-btn gd-view-btn" id="gd-view-btn">📅 Calendar</button>
+        <a class="gd-cards-btn" href="/gardeners-area/cards">✉️ Personal cards</a>
+        <a class="gd-cards-btn" href="/gardeners-area/emails">📨 Participant emails</a>
+      </nav>
       <div class="gd-periods" role="group" aria-label="Period">
         <button type="button" data-days="7" aria-pressed="false">7 days</button>
         <button type="button" data-days="28" aria-pressed="true">28 days</button>
         <button type="button" data-days="90" aria-pressed="false">90 days</button>
       </div>
     </header>
+
+    <GardenersCalendar />
 
     <p class="gd-status" id="gd-status" role="status">Loading the numbers…</p>
 
@@ -189,8 +197,16 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     color: var(--text-light);
     margin: 4px 0 0;
   }
+  /* The title has its own row, so the buttons never have to squeeze in next to it. */
+  .gd-head > div:first-child {
+    flex-basis: 100%;
+  }
+  .gd-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
   .gd-cards-btn {
-    margin-left: auto;
     padding: 10px 20px;
     border-radius: 999px;
     background: var(--green);
@@ -200,8 +216,16 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     text-decoration: none;
     transition: background 0.2s ease;
   }
-  .gd-emails-btn {
-    margin-left: 0;
+  .gd-view-btn {
+    line-height: inherit;
+    font-family: inherit;
+    border: 0;
+    cursor: pointer;
+  }
+  /* Calendar view: only the header and the calendar stay. */
+  .gd.is-calendar > :not(.gd-head, .gc),
+  .gd.is-calendar > .gd-head > .gd-periods {
+    display: none;
   }
   .gd-cards-btn:hover,
   .gd-cards-btn:focus-visible {
@@ -1094,7 +1118,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
   const status = $('gd-status');
   async function load(days: number) {
-    document.querySelectorAll<HTMLButtonElement>('.gd-periods button').forEach((b) =>
+    document.querySelectorAll<HTMLButtonElement>('.gd-periods [data-days]').forEach((b) =>
       b.setAttribute('aria-pressed', String(Number(b.dataset.days) === days))
     );
     status.className = 'gd-status';
@@ -1116,7 +1140,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     }
   }
 
-  document.querySelectorAll<HTMLButtonElement>('.gd-periods button').forEach((b) =>
+  document.querySelectorAll<HTMLButtonElement>('.gd-periods [data-days]').forEach((b) =>
     b.addEventListener('click', () => load(Number(b.dataset.days)))
   );
   load(28);

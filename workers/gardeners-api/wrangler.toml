@@ -31,12 +31,19 @@ routes = [
 binding = "CARDS"
 id = "e1572db906114125a6d5e861b62669b6"
 
+# Daily: copy the website dates and participant-email events into Google Calendar.
+[triggers]
+crons = ["15 3 * * *"]
+
 [vars]
 GA_PROPERTY_ID = "550087499"
 # Your Cloudflare Zero Trust team domain, e.g. "tangogarden.cloudflareaccess.com".
 ACCESS_TEAM_DOMAIN = "tangogarden.cloudflareaccess.com"
 # Search Console property the "What people searched for" section reads.
 GSC_SITE = "sc-domain:tangogarden.de"
+# The "Tango Garden" Google calendar (its settings > Integrate calendar > Calendar ID),
+# shared with the GA_SA_KEY service account as "Make changes to events". Empty: not set up yet.
+GOOGLE_CALENDAR_ID = ""
 # Card test sends: an invoice to one of these addresses is a test. It gets the
 # number TG-GIFTCARD-123 and is never stored, so the real count is untouched.
 TEST_EMAILS = "van.theodorakis@gmail.com,yovanna.hhr@gmail.com"

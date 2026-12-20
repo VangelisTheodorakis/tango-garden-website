@@ -5,6 +5,7 @@
  *                       and /gardeners-area/api/card-drafts/<id>
  * Participant emails:   GET /event/<slug>.ics and /event/<slug>/banner.jpg (public), and
  *                       behind Access /gardeners-area/api/events[/<slug>[/draft]] (events-api.js)
+ * Calendar:             behind Access /gardeners-area/api/calendar[/<id>] (calendar-api.js)
  *
  * Runs on the routes tangogarden.de/gardeners-area/api/*, /card/* and /event/*, in front of the
  * site's own (assets-only) Worker. Cloudflare Access guards the whole
@@ -16,7 +17,8 @@
  *   GA_SA_KEY           service account key JSON (GA4 Viewer on the property)
  *   ACCESS_AUD          the Access application's "Application Audience (AUD) Tag"
  *   ALLOWED_EMAILS      comma-separated, same list as the Access policy
- * Vars (wrangler.toml): GA_PROPERTY_ID, ACCESS_TEAM_DOMAIN, GSC_SITE, COURSE_ROUNDS
+ * Vars (wrangler.toml): GA_PROPERTY_ID, ACCESS_TEAM_DOMAIN, GSC_SITE, COURSE_ROUNDS,
+ *   GOOGLE_CALENDAR_ID
  * KV (wrangler.toml):   CARDS, the published cards (key card:<slug>) and drafts (draft:<id>)
  *
  * GA4 is required. Search Console and the response sheets are extras: if one
@@ -24,6 +26,7 @@
  */
 
 import { verifyAccess } from './access.js';
+import { handleCalendar, scheduledSync } from './calendar-api.js';
 import { handleCards } from './cards-api.js';
 import { handleEvents } from './events-api.js';
 import { accessToken, runReports } from './ga.js';
@@ -46,6 +49,9 @@ function json(body, status = 200) {
 }
 
 export default {
+  async scheduled(controller, env) {
+    await scheduledSync(env);
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (/^\/(card\/|gardeners-area\/api\/(cards|card-drafts\/))/.test(url.pathname)) {
@@ -54,6 +60,7 @@ export default {
     if (url.pathname.startsWith('/event/') || url.pathname.startsWith('/gardeners-area/api/events')) {
       return handleEvents(request, env, url);
     }
+    if (/^\/gardeners-area\/api\/calendar(\/|$)/.test(url.pathname)) return handleCalendar(request, env, url);
     if (url.pathname !== '/gardeners-area/api/report') return json({ error: 'not found' }, 404);
     if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405);
 

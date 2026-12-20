@@ -1,5 +1,5 @@
 /**
- * Read-only Google access (GA4, Sheets, Search Console) with a Google service account key (GA_SA_KEY secret,
+ * Google access (read-only for GA4, Sheets, Search Console; the calendar asks for more) with a Google service account key (GA_SA_KEY secret,
  * the JSON file Google gives you). The key signs a short-lived JWT, which
  * Google swaps for an access token; the token is reused until shortly before
  * it expires.
@@ -11,7 +11,8 @@ const SCOPE = [
   'https://www.googleapis.com/auth/spreadsheets.readonly',
   'https://www.googleapis.com/auth/webmasters.readonly',
 ].join(' ');
-let tokenCache = { token: null, exp: 0 };
+/** Tokens by scope: the calendar asks for its own (read and write). */
+const tokens = new Map();
 
 const b64url = (bytes) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes)))
@@ -25,12 +26,13 @@ function pemToDer(pem) {
   return Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
 }
 
-export async function accessToken(saKeyJson) {
-  if (tokenCache.token && tokenCache.exp - Date.now() > 60_000) return tokenCache.token;
+export async function accessToken(saKeyJson, scope = SCOPE) {
+  const cached = tokens.get(scope);
+  if (cached && cached.exp - Date.now() > 60_000) return cached.token;
   const sa = JSON.parse(saKeyJson);
   const now = Math.floor(Date.now() / 1000);
   const unsigned = `${b64urlText(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64urlText(
-    JSON.stringify({ iss: sa.client_email, scope: SCOPE, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })
+    JSON.stringify({ iss: sa.client_email, scope, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })
   )}`;
   const key = await crypto.subtle.importKey(
     'pkcs8',
@@ -50,8 +52,8 @@ export async function accessToken(saKeyJson) {
   });
   if (!res.ok) throw new Error(`Google token ${res.status}: ${await res.text()}`);
   const data = await res.json();
-  tokenCache = { token: data.access_token, exp: Date.now() + data.expires_in * 1000 };
-  return tokenCache.token;
+  tokens.set(scope, { token: data.access_token, exp: Date.now() + data.expires_in * 1000 });
+  return data.access_token;
 }
 
 /** Runs the requests in batches of five (the batchRunReports limit). */

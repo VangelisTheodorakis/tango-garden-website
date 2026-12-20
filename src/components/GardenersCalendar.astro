@@ -1,0 +1,1158 @@
+---
+/**
+ * Calendar view of the Gardeners' Area (src/pages/gardeners-area.astro, #calendar).
+ *
+ * Entries come from /gardeners-area/api/calendar (workers/gardeners-api/calendar-api.js),
+ * which reads and writes the "Tango Garden" Google calendar. Rules shared with
+ * the Worker: src/lib/calendar.js. Holidays, carnival and school holidays are
+ * calculated here (src/lib/special-days.js) and not stored anywhere.
+ * On localhost there is no API: the real website dates are
+ * shown, and changes last until the page is reloaded.
+ */
+import { MAX_DATES, REPEATS, TYPES } from '../lib/calendar.js';
+---
+
+<section class="gc" id="gc" aria-label="Calendar" hidden>
+  <div class="gc-bar">
+    <div class="gc-move">
+      <button type="button" class="gc-btn" id="gc-prev" aria-label="Previous">‹</button>
+      <button type="button" class="gc-btn" id="gc-today">Today</button>
+      <button type="button" class="gc-btn" id="gc-next" aria-label="Next">›</button>
+    </div>
+    <h2 id="gc-title" aria-live="polite"></h2>
+    <div class="gd-periods" role="group" aria-label="View">
+      <button type="button" data-view="month" aria-pressed="true">Month</button>
+      <button type="button" data-view="year" aria-pressed="false">Year</button>
+    </div>
+    <button type="button" class="gd-cards-btn" id="gc-add">+ Add</button>
+  </div>
+
+  <p class="gd-status" id="gc-status" role="status"></p>
+  <p class="gc-done" id="gc-done" role="status"><span id="gc-done-text"></span> <button type="button" id="gc-done-show" hidden>Show</button></p>
+
+  <ul class="gc-legend" aria-label="Colours">
+    {Object.entries(TYPES).map(([type, label]) => <li class={`gc-pill gc-t-${type}`}>{label}</li>)}
+    <li class="gc-pill gc-t-other is-planned">Planned</li>
+    <li><i class="gc-day-swatch gc-k-holiday" />Public holiday</li>
+    <li><i class="gc-day-swatch gc-k-carnival" />Carnival</li>
+    <li><i class="gc-day-swatch gc-k-quiet" />Quiet or bridge day</li>
+    <li><i class="gc-day-swatch gc-k-school" />School holidays</li>
+  </ul>
+
+  <div id="gc-view"></div>
+
+  <div class="gd-card gc-clashes" id="gc-clashes" hidden>
+    <h3>⚠️ Coming up on a special day</h3>
+    <ul class="gd-list" id="gc-clash-list"></ul>
+  </div>
+
+  <dialog class="gc-dialog" id="gc-dialog" aria-labelledby="gc-dialog-title">
+    <form id="gc-form" novalidate>
+      <div class="gc-dialog-head">
+        <h3 id="gc-dialog-title"></h3>
+        <button type="button" class="gc-btn" id="gc-close" aria-label="Close">✕</button>
+      </div>
+      <p class="gc-source" id="gc-source" hidden></p>
+      <fieldset id="gc-fields">
+        <div class="gc-scope" id="gc-scope" role="radiogroup" aria-labelledby="gc-scope-title">
+          <p id="gc-scope-title"></p>
+          <label class="gc-check"><input type="radio" name="scope" value="one" checked /> Change only this date</label>
+          <label class="gc-check"><input type="radio" name="scope" value="later" /> Change this and all later dates</label>
+          <label id="gc-count">How many dates, from this one on <input type="number" name="count" min="1" max={MAX_DATES} inputmode="numeric" /></label>
+        </div>
+        <label>Title <input name="title" maxlength="200" autocomplete="off" /></label>
+        <label>Type
+          <select name="type">
+            {Object.entries(TYPES).map(([type, label]) => <option value={type}>{label}</option>)}
+          </select>
+        </label>
+        <div class="gc-row">
+          <label class="gc-check"><input type="checkbox" name="planned" /> Planned, not confirmed yet</label>
+          <label class="gc-check"><input type="checkbox" name="allDay" /> All day</label>
+        </div>
+        <div class="gc-row">
+          <label>Date <input type="date" name="date" /></label>
+          <label data-when="allday">Last day <input type="date" name="endDate" /></label>
+          <label data-when="timed">From <input type="time" name="start" /></label>
+          <label data-when="timed">To <input type="time" name="end" /></label>
+        </div>
+        <div class="gc-row" id="gc-repeat-row">
+          <label>Repeats
+            <select name="repeat">
+              {Object.entries(REPEATS).map(([key, label]) => <option value={key}>{label}</option>)}
+            </select>
+          </label>
+          <label data-ends="any">Ends
+            <select name="ends">
+              <option value="times">After N times</option>
+              <option value="until">On a date</option>
+            </select>
+          </label>
+          <label data-ends="times">How many times <input type="number" name="times" min="2" max={MAX_DATES} value="4" inputmode="numeric" /></label>
+          <label data-ends="until">Until <input type="date" name="until" /></label>
+        </div>
+        <p class="gc-hint" id="gc-hint" aria-live="polite"></p>
+        <label>Place <input name="place" maxlength="300" autocomplete="off" /></label>
+        <label>Notes <textarea name="notes" rows="3" maxlength="4000"></textarea></label>
+      </fieldset>
+      <p class="gc-error" id="gc-error" role="alert"></p>
+      <div class="gc-actions">
+        <button type="button" class="gc-btn gc-delete" id="gc-delete">Delete</button>
+        <a class="gc-link" id="gc-link" target="_blank" rel="noopener noreferrer">Open in Google Calendar</a>
+        <button type="submit" class="gd-cards-btn" id="gc-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+</section>
+
+<style is:global>
+  .gc[hidden],
+  .gc [hidden] {
+    display: none !important;
+  }
+  .gc-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin: 24px 0 10px;
+  }
+  .gc-move {
+    display: inline-flex;
+    gap: 4px;
+  }
+  .gc #gc-title {
+    flex: 1 1 auto;
+    margin: 0;
+  }
+  .gc-btn {
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--green);
+    background: var(--cream-light);
+    border: 1px solid rgba(78, 93, 34, 0.15);
+    border-radius: 999px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 6px 14px;
+    cursor: pointer;
+  }
+  .gc-btn:hover,
+  .gc-btn:focus-visible {
+    border-color: var(--green);
+  }
+  .gc .gd-cards-btn {
+    line-height: inherit;
+    font-family: inherit;
+    border: 0;
+    cursor: pointer;
+  }
+  .gc .gd-cards-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .gc-legend {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin: 0 0 14px;
+    font-size: 0.78rem;
+    color: var(--text-mid);
+  }
+  .gc-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .gc-legend .gc-pill {
+    padding: 2px 9px;
+    border-radius: 6px;
+    font-weight: 600;
+    color: #fff;
+    background: var(--gc-color);
+  }
+  .gc-day-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid rgba(37, 37, 37, 0.15);
+  }
+  /* White text sits on these: keep them at 4.5:1 or darker. */
+  .gc-t-beginners { --gc-color: #4f7a1f; }
+  .gc-t-improvers { --gc-color: #3a6bc4; }
+  .gc-t-practica { --gc-color: #b8551a; }
+  .gc-t-free-class { --gc-color: #c2398a; }
+  .gc-t-event { --gc-color: #6d3fa8; }
+  .gc-t-other { --gc-color: #5f6670; }
+  .gc-k-school { background: #eaf1f8; }
+  .gc-k-quiet { background: #e9e6e0; }
+  .gc-k-carnival { background: #ffedb8; }
+  .gc-k-holiday { background: #fbdcd6; }
+
+  /* Month: a list of the days with something on them on phones, a grid from 720px. */
+  .gc-weekdays {
+    display: none;
+  }
+  .gc-cell {
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 6px;
+    border: 1px solid var(--gd-grid);
+    min-width: 0;
+  }
+  .gc-cell.is-empty,
+  .gc-cell.is-outside {
+    display: none;
+  }
+  .gc-cell-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+  .gc-daynum {
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text);
+    background: none;
+    border: 0;
+    padding: 4px 0;
+    cursor: pointer;
+  }
+  .gc-daynum:hover,
+  .gc-daynum:focus-visible {
+    color: var(--green);
+    text-decoration: underline;
+  }
+  .gc-cell.is-today .gc-daynum {
+    background: var(--green);
+    color: #fff;
+    border-radius: 999px;
+    padding: 2px 10px;
+  }
+  .gc-special {
+    font-size: 0.75rem;
+    color: var(--text-mid);
+    overflow-wrap: anywhere;
+  }
+  .gc-entry {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 6px;
+    width: 100%;
+    margin-top: 6px;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 0.85rem;
+    line-height: 1.35;
+    text-align: left;
+    color: #fff;
+    background: var(--gc-color);
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  .gc-entry:hover,
+  .gc-entry:focus-visible {
+    filter: brightness(0.88);
+  }
+  /* Planned: the same colour, pale. */
+  .gc .is-planned {
+    color: var(--text);
+    background: color-mix(in srgb, var(--gc-color) 24%, #fff);
+  }
+  .gc-entry b {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  #gc-view.is-loading {
+    opacity: 0.5;
+  }
+  .gc-done {
+    margin: 0 0 12px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    background: #e6efd8;
+    color: #2f4a10;
+  }
+  .gc-done.is-error {
+    background: #fde8e8;
+    color: #8a1c1c;
+  }
+  .gc-done:has(> span:empty) {
+    display: none;
+  }
+  .gc-done button {
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 4px;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .gc-none {
+    color: var(--text-light);
+    font-size: 0.9rem;
+  }
+  @media (min-width: 720px) {
+    .gc-weekdays,
+    .gc-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .gc-weekdays {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-light);
+      margin-bottom: 4px;
+      padding-left: 6px;
+    }
+    .gc-cell,
+    .gc-cell.is-empty,
+    .gc-cell.is-outside {
+      display: block;
+      min-height: 104px;
+      margin: 0;
+      padding: 4px 6px 6px;
+    }
+    .gc-cell.is-outside {
+      opacity: 0.45;
+    }
+    .gc-wd,
+    .gc-none {
+      display: none;
+    }
+    .gc-special {
+      font-size: 0.7rem;
+      line-height: 1.25;
+    }
+    .gc-entry {
+      margin-top: 4px;
+      padding: 3px 5px;
+      font-size: 0.74rem;
+    }
+  }
+
+  /* Year: twelve small months, each one a button that opens the month. */
+  .gc-year {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @media (min-width: 720px) {
+    .gc-year {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+  }
+  .gc-mini {
+    display: flex;
+    flex-direction: column;
+    font: inherit;
+    text-align: left;
+    color: var(--text);
+    background: var(--cream-light);
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    padding: 10px 8px;
+    cursor: pointer;
+    min-width: 0;
+  }
+  .gc-mini:hover,
+  .gc-mini:focus-visible,
+  .gc-mini.is-now {
+    border-color: var(--green);
+  }
+  .gc-mini-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .gc-mini-head small {
+    font-weight: 500;
+    color: var(--text-light);
+  }
+  .gc-mini-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 1px;
+    width: 100%;
+  }
+  .gc-mini-day {
+    padding: 2px;
+    border-radius: 5px;
+    font-size: 0.65rem;
+    line-height: 20px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .gc-mini-day.is-today {
+    outline: 2px solid var(--green);
+  }
+  /* A day with events: filled with their colours, side by side; a special day stays visible around it. */
+  .gc-mini-num {
+    display: block;
+    border-radius: 4px;
+  }
+  .gc-mini-num.has-events {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    overflow: hidden;
+    font-weight: 700;
+    color: #fff;
+  }
+  .gc-mini-num i {
+    flex: 1;
+    height: 20px;
+    background: var(--gc-color);
+  }
+  .gc-mini-num.has-events.is-planned {
+    color: var(--text);
+  }
+  .gc-mini-num.is-planned i {
+    background: color-mix(in srgb, var(--gc-color) 34%, #fff);
+  }
+  .gc-mini-num b {
+    position: absolute;
+    inset: 0;
+  }
+
+  .gc-clashes {
+    margin-top: 20px;
+  }
+  .gc-clash {
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 4px 0;
+    cursor: pointer;
+  }
+  .gc-clash:hover,
+  .gc-clash:focus-visible {
+    text-decoration: underline;
+  }
+
+  .gc-dialog {
+    width: min(520px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 18px 16px;
+    border: 0;
+    border-radius: var(--radius);
+    color: var(--text);
+    overflow-y: auto;
+  }
+  .gc-dialog::backdrop {
+    background: rgba(37, 37, 37, 0.45);
+  }
+  .gc-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .gc-dialog h3 {
+    color: var(--green);
+    overflow-wrap: anywhere;
+  }
+  .gc-dialog fieldset {
+    border: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    min-width: 0;
+  }
+  .gc-dialog label {
+    display: block;
+    min-width: 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-mid);
+  }
+  .gc-dialog input:not([type='checkbox'], [type='radio']),
+  .gc-dialog select,
+  .gc-dialog textarea {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin-top: 4px;
+    padding: 9px 10px;
+    font: inherit;
+    font-size: 1rem; /* smaller makes iPhones zoom in */
+    font-weight: 400;
+    color: var(--text);
+    background: #fff;
+    border: 1px solid rgba(37, 37, 37, 0.25);
+    border-radius: 8px;
+  }
+  .gc-dialog fieldset:disabled :is(input, select, textarea) {
+    background: var(--cream-light);
+    opacity: 1;
+  }
+  .gc-dialog .gc-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    font-size: 0.9rem;
+    font-weight: 500;
+  }
+  .gc-check input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--green);
+  }
+  .gc-scope {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--cream);
+  }
+  .gc-scope p {
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  .gc-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .gc-row > label {
+    flex: 1 1 130px;
+  }
+  .gc-row > .gc-check {
+    flex: 0 1 auto;
+  }
+  /* Phones: the date on its own line, from and to side by side. */
+  @media (max-width: 479px) {
+    .gc-row > label:has([name='date']) {
+      flex-basis: 100%;
+    }
+  }
+  .gc-hint,
+  .gc-source {
+    font-size: 0.85rem;
+    background: #fff4d6;
+    color: #6b4e00;
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  .gc-source {
+    margin-bottom: 12px;
+  }
+  .gc-hint:empty,
+  .gc-error:empty {
+    display: none;
+  }
+  .gc-error {
+    margin-top: 12px;
+    font-size: 0.9rem;
+    background: #fde8e8;
+    color: #8a1c1c;
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  .gc-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .gc-actions #gc-save {
+    margin-left: auto;
+  }
+  .gc-delete {
+    color: #8a1c1c;
+  }
+  .gc-link {
+    font-size: 0.85rem;
+    color: var(--green);
+  }
+</style>
+
+<script>
+  import {
+    DEFAULT_PLACE, FEEDS, applyChanges, feedEntries, monthlyLabel, moveEntry, planSeries, repeatDates, validateEntry,
+  } from '../lib/calendar.js';
+  import { addDays, specialDays, weekday } from '../lib/special-days.js';
+
+  type Entry = import('../lib/calendar.js').Entry;
+  type Special = import('../lib/special-days.js').SpecialDay;
+  type Ends = { until?: string; times?: number };
+  type Answer = { entries: Entry[]; synced: boolean };
+
+  const API = '/gardeners-area/api/calendar';
+  const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const fmt = (date: string, opts: Intl.DateTimeFormatOptions) =>
+    new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', ...opts });
+  const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+  const firstOfMonth = (date: string) => `${date.slice(0, 7)}-01`;
+  const monthAfter = (first: string, n = 1) => {
+    const d = new Date(`${first}T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() + n);
+    return d.toISOString().slice(0, 10);
+  };
+
+  // ---------- Where the entries come from ----------
+
+  async function ask(method: string, path = '', body?: object) {
+    const res = await fetch(API + path, {
+      method,
+      credentials: 'same-origin',
+      headers: body ? { 'content-type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const answer = await res.json().catch(() => null);
+    if (!res.ok || !answer) {
+      if (res.status === 401) throw new Error('You are not signed in, or this email has no access.');
+      throw new Error(answer?.error ?? `The data service answered ${res.status}.`);
+    }
+    return answer;
+  }
+  const live = {
+    list: (from: string, to: string): Promise<Answer> => ask('GET', `?from=${from}&to=${to}`),
+    add: (entry: Partial<Entry>, repeat: string, ends: Ends, request: string): Promise<unknown> =>
+      ask('POST', '', { entry, repeat, request, ...ends }),
+    series: async (old: Entry): Promise<string[]> => (await ask('GET', `/${encodeURIComponent(old.id!)}`)).dates,
+    change: (old: Entry, entry: Partial<Entry>, later: boolean, times?: number): Promise<unknown> =>
+      ask('PATCH', `/${encodeURIComponent(old.id!)}`, { entry, later, times }),
+    remove: (old: Entry, later: boolean): Promise<unknown> =>
+      ask('DELETE', `/${encodeURIComponent(old.id!)}${later ? '?later=1' : ''}`),
+  };
+
+  /** Localhost only: the same calls, in memory. */
+  function demoStore(): typeof live {
+    let all: Entry[] | null = null;
+    let count = 0;
+    const id = () => `demo${++count}`;
+    const valid = (entry: object): Entry => {
+      const checked = validateEntry(entry);
+      if ('error' in checked) throw new Error(checked.error);
+      return checked.entry;
+    };
+    const chosen = (old: Entry, later: boolean) =>
+      all!
+        .filter((e) => e.id === old.id || (later && old.series && e.series === old.series && e.date >= old.date))
+        .sort((a, b) => a.date.localeCompare(b.date));
+    return {
+      async list(from, to) {
+        if (!all) {
+          const feeds = Object.fromEntries(
+            await Promise.all(Object.keys(FEEDS).map(async (f) => [f, await (await fetch(`/assets/data/${f}.json`)).json()]))
+          );
+          all = feedEntries(feeds).map((e) => ({ ...e, id: id() }));
+        }
+        return { entries: all.filter((e) => e.date <= to && e.endDate >= from), synced: true };
+      },
+      async add(input, repeat, ends) {
+        const entry = valid(input);
+        const r = repeatDates(entry.date, repeat, ends);
+        if ('error' in r) throw new Error(r.error);
+        const series = r.dates.length > 1 ? `s${id()}` : undefined;
+        all!.push(...r.dates.map((d) => ({ ...moveEntry(entry, d), id: id(), series, repeat })));
+      },
+      async series(old) {
+        return all!.filter((e) => e.series === old.series).map((e) => e.date).sort();
+      },
+      async change(old, input, later, times) {
+        const entry = valid(input);
+        const { series, repeat } = old;
+        const before = chosen(old, later);
+        const plan = planSeries(before.map((e) => e.date), { date: entry.date, repeat, times });
+        if ('error' in plan) throw new Error(plan.error);
+        all = [
+          ...all!.filter((e) => !before.includes(e)),
+          ...plan.kept.map((d, i) => moveEntry(applyChanges(before[i], old, entry), d)),
+          ...plan.added.map((d) => ({ ...moveEntry(entry, d), id: id(), series, repeat })),
+        ];
+      },
+      async remove(old, later) {
+        const gone = chosen(old, later);
+        all = all!.filter((e) => !gone.includes(e));
+      },
+    };
+  }
+  const store = LOCAL ? demoStore() : live;
+
+  // ---------- Showing them ----------
+
+  let view: 'month' | 'year' = 'month';
+  let month = firstOfMonth(today()); // the month shown; in the year view, a month of that year
+  let entries: Entry[] = [];
+  let specials: Special[] = [];
+  let loading = 0;
+  let ready = false; // the entries are those of the period shown
+
+  const KIND_ORDER = ['holiday', 'carnival', 'quiet', 'school'];
+  const specialsOn = (date: string) =>
+    specials
+      .filter((s) => s.start <= date && s.end >= date)
+      .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
+  const entriesOn = (date: string) =>
+    entries
+      .filter((e) => e.date <= date && e.endDate >= date)
+      .sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
+  const when = (e: Entry) => (e.allDay ? '' : `${e.start}–${e.end}`);
+
+  function range() {
+    if (view === 'year') return { from: `${month.slice(0, 4)}-01-01`, to: `${month.slice(0, 4)}-12-31` };
+    const last = addDays(monthAfter(month), -1);
+    return { from: addDays(month, -weekday(month)), to: addDays(last, 6 - weekday(last)) };
+  }
+
+  function entryButton(e: Entry, date: string) {
+    const b = el('button', `gc-entry gc-t-${e.type}${e.planned ? ' is-planned' : ''}`);
+    b.type = 'button';
+    const clash = specialsOn(date);
+    if (clash.length) {
+      const mark = el('span', '', '⚠️');
+      mark.title = clash.map((s) => s.name).join(', ');
+      mark.setAttribute('role', 'img');
+      mark.setAttribute('aria-label', `On ${mark.title}`);
+      b.append(mark);
+    }
+    if (!e.allDay) b.append(el('b', '', when(e)));
+    b.append(el('span', '', `${e.title}${e.planned ? ' (planned)' : ''}`));
+    b.addEventListener('click', () => openDialog(e));
+    return b;
+  }
+
+  function renderMonth(from: string, to: string) {
+    const weekdays = el('div', 'gc-weekdays');
+    weekdays.setAttribute('aria-hidden', 'true');
+    for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) weekdays.append(el('span', '', d));
+    const grid = el('div', 'gc-grid');
+    let shown = 0;
+    for (let d = from; d <= to; d = addDays(d, 1)) {
+      const days = specialsOn(d);
+      const list = entriesOn(d);
+      const cell = el('div', 'gc-cell');
+      // School holidays are named on their first day, on the 1st and on Mondays, not on every day.
+      const named = days.filter((s) => s.kind !== 'school' || s.start === d || d === month || weekday(d) === 0);
+      const outside = firstOfMonth(d) !== month;
+      if (outside) cell.classList.add('is-outside');
+      if (d === today()) cell.classList.add('is-today');
+      if (days[0]) cell.classList.add(`gc-k-${days[0].kind}`);
+      const matters = list.length || d === today() || days.some((s) => s.kind !== 'school' || s.start === d || d === month);
+      if (!matters) cell.classList.add('is-empty');
+      else if (!outside) shown++;
+
+      const top = el('div', 'gc-cell-top');
+      const num = el('button', 'gc-daynum');
+      num.type = 'button';
+      num.append(el('span', 'gc-wd', `${fmt(d, { weekday: 'short' })} `), String(Number(d.slice(8))));
+      num.setAttribute('aria-label', `${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: add an entry`);
+      num.title = 'Add an entry';
+      num.addEventListener('click', () => openDialog(null, d));
+      top.append(num, ...named.map((s) => el('span', 'gc-special', s.name)));
+      cell.append(top, ...list.map((e) => entryButton(e, d)));
+      // A click on the free space of a day adds an entry too.
+      cell.addEventListener('click', (ev) => {
+        if (ev.target === cell || ev.target === top) openDialog(null, d);
+      });
+      grid.append(cell);
+    }
+    $('gc-view').replaceChildren(weekdays, grid, ...(shown || !ready ? [] : [el('p', 'gc-none', 'Nothing in this month yet.')]));
+  }
+
+  function renderYear(year: string) {
+    const box = el('div', 'gc-year');
+    for (let m = `${year}-01-01`; m.startsWith(year); m = monthAfter(m)) {
+      const last = addDays(monthAfter(m), -1);
+      const inMonth = entries.filter((e) => e.date <= last && e.endDate >= m).length;
+      const b = el('button', 'gc-mini');
+      b.type = 'button';
+      if (m === firstOfMonth(today())) b.classList.add('is-now');
+      b.setAttribute('aria-label', `${fmt(m, { month: 'long', year: 'numeric' })}, ${inMonth} ${inMonth === 1 ? 'entry' : 'entries'}. Open the month.`);
+      const head = el('span', 'gc-mini-head', fmt(m, { month: 'long' }));
+      if (inMonth) head.append(el('small', '', String(inMonth)));
+      const grid = el('span', 'gc-mini-grid');
+      for (let d = m; d <= last; d = addDays(d, 1)) {
+        const day = el('span', 'gc-mini-day');
+        if (d === m) day.style.gridColumnStart = String(weekday(d) + 1);
+        const days = specialsOn(d);
+        const list = entriesOn(d);
+        if (days[0]) day.classList.add(`gc-k-${days[0].kind}`);
+        if (d === today()) day.classList.add('is-today');
+        const num = el('span', 'gc-mini-num');
+        if (list.length) num.classList.add('has-events');
+        // White numbers need the full colours, so a pale planned one shows only on a day with nothing confirmed.
+        const firm = list.filter((e) => !e.planned);
+        if (list.length && !firm.length) num.classList.add('is-planned');
+        for (const type of new Set((firm.length ? firm : list).map((e) => e.type))) num.append(el('i', `gc-t-${type}`));
+        num.append(el(list.length ? 'b' : 'span', '', String(Number(d.slice(8)))));
+        day.append(num);
+        day.title = [
+          fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }),
+          ...days.map((s) => s.name),
+          ...list.map((e) => `${when(e)} ${e.title}${e.planned ? ' (planned)' : ''}`.trim()),
+        ].join('\n');
+        grid.append(day);
+      }
+      b.append(head, grid);
+      b.addEventListener('click', () => {
+        month = m;
+        show('month');
+      });
+      box.append(b);
+    }
+    $('gc-view').replaceChildren(box);
+  }
+
+  function renderClashes(from: string, to: string) {
+    const items: HTMLLIElement[] = [];
+    for (let d = from > today() ? from : today(); d <= to; d = addDays(d, 1)) {
+      if (view === 'month' && firstOfMonth(d) !== month) continue;
+      const days = specialsOn(d);
+      const list = entriesOn(d);
+      if (!days.length || !list.length) continue;
+      const b = el('button', 'gc-clash');
+      b.type = 'button';
+      b.append(
+        el('b', '', `${fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}, ${days.map((s) => s.name).join(', ')}: `),
+        list.map((e) => e.title).join(', ')
+      );
+      b.addEventListener('click', () => {
+        if (view === 'month') return openDialog(list[0]);
+        month = firstOfMonth(d);
+        show('month');
+      });
+      const li = el('li');
+      li.append(b);
+      items.push(li);
+    }
+    $('gc-clash-list').replaceChildren(...items);
+    $('gc-clashes').hidden = !items.length;
+  }
+
+  function render() {
+    const { from, to } = range();
+    specials = specialDays(from, to);
+    $('gc-title').textContent = view === 'year' ? month.slice(0, 4) : fmt(month, { month: 'long', year: 'numeric' });
+    document
+      .querySelectorAll<HTMLButtonElement>('#gc [data-view]')
+      .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+    if (view === 'year') renderYear(month.slice(0, 4));
+    else renderMonth(from, to);
+    renderClashes(from, to);
+  }
+
+  function say(text: string, kind = '') {
+    $('gc-status').className = `gd-status${kind ? ` is-${kind}` : ''}`;
+    $('gc-status').textContent = text;
+  }
+
+  async function load() {
+    const turn = ++loading;
+    const { from, to } = range();
+    ready = false;
+    $('gc-view').classList.add('is-loading');
+    render();
+    if (!LOCAL) say('Loading the calendar…');
+    try {
+      const answer = await store.list(from, to);
+      if (turn !== loading) return; // moved on in the meantime
+      entries = answer.entries;
+      ready = true;
+      $('gc-view').classList.remove('is-loading');
+      render();
+      if (LOCAL) say('Demo: the real website dates. Changes are not saved; Google Calendar only works on tangogarden.de.', 'demo');
+      else if (!answer.synced) say("The website dates couldn't be updated just now, so a recent change there may be missing.", 'demo');
+      else say('');
+    } catch (err) {
+      // What is on screen stays pale: it may be out of date or incomplete.
+      if (turn === loading) say(`Couldn't load the calendar, so entries may be missing here. ${(err as Error).message}`, 'error');
+    }
+  }
+
+  function show(next: typeof view) {
+    view = next;
+    load();
+  }
+
+  // ---------- Adding and editing ----------
+
+  const dialog = $<HTMLDialogElement>('gc-dialog');
+  const form = $<HTMLFormElement>('gc-form');
+  const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+  let editing: Entry | null = null;
+  let deleteArmed = false;
+  let request = ''; // one id per opened form, see calendar-api.js
+  /** The date being edited and the later ones of its series; null until they are loaded. */
+  let laterDates: string[] | null = null;
+
+  const SOURCE_TEXT: Record<string, string> = {
+    website: "This date comes from the website's own dates and can't be changed here. It follows by itself when the website changes.",
+    popup: 'This event comes from Participant emails. Change or delete it there; the calendar follows by itself.',
+  };
+
+  function readForm(): Partial<Entry> {
+    const allDay = field('allDay').checked;
+    return {
+      title: field('title').value,
+      type: field('type').value as Entry['type'],
+      date: field('date').value,
+      endDate: (allDay && field('endDate').value) || field('date').value,
+      allDay,
+      start: field('start').value,
+      end: field('end').value,
+      place: field('place').value,
+      notes: field('notes').value,
+      planned: field('planned').checked,
+    };
+  }
+
+  const readEnds = (): Ends =>
+    field('ends').value === 'times' ? { times: Number(field('times').value) } : { until: field('until').value };
+
+  /** Shows only the fields that apply, and warns about special days before saving. */
+  function refreshForm() {
+    const allDay = field('allDay').checked;
+    form.querySelectorAll<HTMLElement>('[data-when]').forEach((l) => (l.hidden = (l.dataset.when === 'allday') !== allDay));
+    const date = field('date').value;
+    const repeat = field('repeat').value;
+    form.querySelectorAll<HTMLElement>('[data-ends]').forEach((l) => {
+      l.hidden = repeat === 'none' || !['any', field('ends').value].includes(l.dataset.ends!);
+    });
+    const monthly = form.querySelector('option[value="monthly-2-4"]');
+    if (date && monthly) monthly.textContent = monthlyLabel(date);
+
+    $('gc-count').hidden = !later() || !laterDates;
+
+    let dates = date ? [date] : [];
+    if (date && !editing) {
+      const r = repeatDates(date, repeat, readEnds());
+      dates = 'dates' in r ? r.dates : [];
+    } else if (date && later() && laterDates) {
+      const plan = planSeries(laterDates, { date, repeat: editing!.repeat, times: readCount() });
+      dates = 'kept' in plan ? [...plan.kept, ...plan.added] : [];
+    }
+    const lastDay = allDay && field('endDate').value > date ? field('endDate').value : date;
+    const hits = dates.flatMap((d) => {
+      const names = specialDays(d, d === date ? lastDay : d).map((s) => s.name);
+      return names.length ? [`${fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })} (${names.join(', ')})`] : [];
+    });
+    const parts: string[] = [];
+    if (dates.length > 1) {
+      parts.push(`${dates.length} dates, the last one on ${fmt(dates[dates.length - 1], { day: 'numeric', month: 'long', year: 'numeric' })}.`);
+    }
+    const gone = laterDates && later() && dates.length ? laterDates.length - dates.length : 0;
+    if (gone > 0) parts.push(gone === 1 ? 'The last date of the series will be deleted.' : `The last ${gone} dates of the series will be deleted.`);
+    if (hits.length) parts.push(`⚠️ Special days: ${hits.join('; ')}.`);
+    $('gc-hint').textContent = parts.join(' ');
+  }
+
+  /** The number of dates asked for, if it differs from what is there. */
+  function readCount() {
+    if (!later() || !laterDates) return undefined;
+    const count = Number(field('count').value);
+    return count === laterDates.length ? undefined : count;
+  }
+
+  async function loadSeries(entry: Entry) {
+    laterDates = null;
+    $('gc-scope-title').textContent = 'This date is part of a series.';
+    try {
+      const all = await store.series(entry);
+      if (editing !== entry) return; // closed or another entry opened in the meantime
+      laterDates = all.filter((d) => d >= entry.date);
+      $('gc-scope-title').textContent = `Date ${all.length - laterDates.length + 1} of ${all.length} in this series`;
+      field('count').value = String(laterDates.length);
+      refreshForm();
+    } catch {
+      // The count stays hidden; everything else can still be changed.
+    }
+  }
+
+  function openDialog(entry: Entry | null, date = '') {
+    editing = entry;
+    deleteArmed = false;
+    request = crypto.randomUUID();
+    tell('');
+    form.reset();
+    const e = entry ?? {
+      title: '', type: 'event', date, endDate: date, allDay: false, start: '19:30', end: '21:30', place: DEFAULT_PLACE, notes: '', planned: false,
+    };
+    for (const key of ['title', 'type', 'date', 'endDate', 'start', 'end', 'place', 'notes'] as const) field(key).value = e[key];
+    field('allDay').checked = e.allDay;
+    field('planned').checked = e.planned;
+    const managed = Boolean(entry?.source);
+    // Longer entries with times can only come from Google; this form would cut them short.
+    const tooLong = Boolean(entry && !entry.allDay && entry.endDate !== entry.date);
+    const locked = managed || tooLong;
+    $('gc-dialog-title').textContent = !entry ? 'Add to the calendar' : locked ? entry.title : 'Edit';
+    $<HTMLFieldSetElement>('gc-fields').disabled = locked;
+    let note = '';
+    if (entry?.source) note = SOURCE_TEXT[entry.source] ?? '';
+    else if (tooLong) note = 'This entry runs over several days with times. Please change it in Google Calendar.';
+    else if (entry?.recurring) {
+      note = 'This is a repeating event made in Google Calendar. Changes here are for this date only; change the whole series in Google.';
+    }
+    $('gc-source').textContent = note;
+    $('gc-source').hidden = !note;
+    $('gc-repeat-row').hidden = Boolean(entry);
+    $('gc-scope').hidden = !entry?.series;
+    laterDates = null;
+    if (entry?.series) loadSeries(entry);
+    $('gc-save').hidden = locked;
+    $('gc-delete').hidden = !entry || managed;
+    $('gc-delete').textContent = 'Delete';
+    $('gc-link').hidden = !entry?.link;
+    if (entry?.link) $<HTMLAnchorElement>('gc-link').href = entry.link;
+    $('gc-error').textContent = '';
+    refreshForm();
+    dialog.showModal();
+  }
+
+  /** The line that says what was just saved or deleted, with a way to a month that isn't shown. */
+  function tell(text: string, date = '', error = false) {
+    $('gc-done').classList.toggle('is-error', error);
+    $('gc-done-text').textContent = text;
+    const { from, to } = range();
+    $('gc-done-show').hidden = !date || (date >= from && date <= to);
+    $('gc-done-show').onclick = () => {
+      month = firstOfMonth(date);
+      tell('');
+      show('month');
+    };
+  }
+  const longDay = (date: string) => fmt(date, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+
+  async function run(button: HTMLElement, work: () => Promise<unknown>, message: string, date = '') {
+    const buttons = [$<HTMLButtonElement>('gc-save'), $<HTMLButtonElement>('gc-delete')];
+    const label = button.textContent;
+    buttons.forEach((b) => (b.disabled = true));
+    button.textContent = 'One moment…';
+    $('gc-error').textContent = '';
+    try {
+      await work();
+      dialog.close();
+      tell(message, date);
+    } catch (err) {
+      const problem = (err as Error).message;
+      if (editing?.series) {
+        // Some dates may have changed already: show them instead of inviting a second try on old dates.
+        dialog.close();
+        tell(problem, '', true);
+      } else $('gc-error').textContent = problem;
+    } finally {
+      button.textContent = label;
+      buttons.forEach((b) => (b.disabled = false));
+    }
+    load(); // after an error too: some dates of a series may have worked
+  }
+  const later = () => Boolean(editing?.series) && (form.elements.namedItem('scope') as RadioNodeList).value === 'later';
+
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const old = editing;
+    const entry = readForm();
+    const repeat = field('repeat').value;
+    const ends = readEnds();
+    const checked = validateEntry(entry);
+    const all = later();
+    const count = readCount();
+    const dates = old
+      ? planSeries(all && laterDates ? laterDates : [old.date], { date: entry.date ?? '', repeat: old.repeat, times: count })
+      : repeatDates(entry.date ?? '', repeat, ends);
+    const problem = 'error' in checked ? checked.error : 'error' in dates ? dates.error : '';
+    if (problem) {
+      $('gc-error').textContent = problem;
+      return;
+    }
+    const title = 'entry' in checked ? checked.entry.title : '';
+    const total = 'dates' in dates ? dates.dates.length : 'kept' in dates ? dates.kept.length + dates.added.length : 1;
+    const message = `${old ? 'Saved' : 'Added'}: ${title}, ${total > 1 ? `${total} dates from ` : ''}${longDay(entry.date!)}.`;
+    const work = () => (old ? store.change(old, entry, all, count) : store.add(entry, repeat, ends, request));
+    run($('gc-save'), work, message, entry.date);
+  });
+  form.addEventListener('input', () => {
+    deleteArmed = false;
+    $('gc-delete').textContent = 'Delete';
+    refreshForm();
+  });
+  $('gc-delete').addEventListener('click', () => {
+    if (!deleteArmed) {
+      deleteArmed = true;
+      const day = fmt(editing!.date, { weekday: 'short', day: 'numeric', month: 'short' });
+      const several = laterDates ? `these ${laterDates.length} dates` : 'this and all later dates';
+      $('gc-delete').textContent = !editing!.series ? 'Really delete?' : later() ? `Really delete ${several}?` : `Really delete only ${day}?`;
+      return;
+    }
+    deleteArmed = false;
+    $('gc-delete').textContent = 'Delete';
+    const old = editing!;
+    const all = later();
+    const many = all && laterDates && laterDates.length > 1 ? `${laterDates.length} dates from ` : '';
+    run($('gc-delete'), () => store.remove(old, all), `Deleted: ${old.title}, ${many}${longDay(old.date)}.`);
+  });
+  $('gc-close').addEventListener('click', () => dialog.close());
+
+  // ---------- Moving around ----------
+
+  const move = (n: number) => {
+    month = monthAfter(month, view === 'year' ? 12 * n : n);
+    tell('');
+    load();
+  };
+  $('gc-prev').addEventListener('click', () => move(-1));
+  $('gc-next').addEventListener('click', () => move(1));
+  $('gc-today').addEventListener('click', () => {
+    month = firstOfMonth(today());
+    load();
+  });
+  $('gc-add').addEventListener('click', () => openDialog(null, view === 'year' || month === firstOfMonth(today()) ? today() : month));
+  document
+    .querySelectorAll<HTMLButtonElement>('#gc [data-view]')
+    .forEach((b) => b.addEventListener('click', () => show(b.dataset.view as typeof view)));
+
+  // The button at the top of the dashboard; the address keeps the choice (#calendar).
+  const page = document.querySelector<HTMLElement>('.gd')!;
+  const toggle = $('gd-view-btn');
+  const sub = page.querySelector<HTMLElement>('.gd-sub')!;
+  const numbersText = sub.textContent;
+  let opened = false;
+  function applyHash() {
+    const on = location.hash === '#calendar';
+    page.classList.toggle('is-calendar', on);
+    $('gc').hidden = !on;
+    toggle.textContent = on ? '📊 Numbers' : '📅 Calendar';
+    sub.textContent = on ? 'All our classes, practicas and events in one place.' : numbersText;
+    if (on && !opened) {
+      opened = true;
+      load();
+    }
+    // The charts measure themselves, which doesn't work while they are hidden.
+    if (!on) window.dispatchEvent(new Event('resize'));
+  }
+  toggle.addEventListener('click', () => {
+    history.pushState(null, '', location.hash === '#calendar' ? location.pathname : '#calendar');
+    applyHash();
+  });
+  window.addEventListener('popstate', applyHash);
+  applyHash();
+</script>

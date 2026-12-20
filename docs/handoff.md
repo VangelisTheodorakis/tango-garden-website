@@ -21,7 +21,8 @@ Google Form (one per course, Winter 2027)  ──►  Response sheet (Google She
         └─► Apps Script sends it from bookings@ via GmailApp
 
 Gardeners' Area  tangogarden.de/gardeners-area   (Cloudflare Access, Google login)
-  also: /gardeners-area/cards (flip cards), /gardeners-area/emails (participant email drafts, 7d)
+  also: /gardeners-area/cards (flip cards), /gardeners-area/emails (participant email drafts, 7d),
+  /gardeners-area#calendar (7e)
   page:  src/pages/gardeners-area.astro  (static, noindex, no GA on it)
   data:  /gardeners-area/api/report?days=7|28|90
          Worker tango-garden-gardeners (workers/gardeners-api), route on that path
@@ -262,6 +263,39 @@ count can't be undone (see open items).
   route). The Access app on `/gardeners-area` covers the new page.
 - **Check after the first test draft:** links must be the real addresses (no `google.com/url`
   wrapper) and both images must show.
+
+## 7e. Calendar (/gardeners-area#calendar)
+
+- **What:** the Calendar button on the dashboard swaps the numbers for a month or year view of all
+  classes, practicas and events. Everyone with dashboard access can add, change and delete entries.
+- **Store:** the "Tango Garden" Google calendar of vangelis.theodorakis@tangogarden.de is the only store; the
+  Worker (`workers/gardeners-api/calendar-api.js`) reads and writes it as the ga-reader service account. An
+  entry added in Google shows on the dashboard (type "Other") and the other way round.
+- **Managed entries:** website dates (the four feeds, read live from tangogarden.de) and Participant emails
+  events are copied into Google daily (cron trigger) and when someone opens the calendar, at most every 10
+  minutes. They are read-only on the dashboard, and changes to them in Google are overwritten. Past ones are
+  never removed; a feed that can't be read changes nothing. The calendar never changes the website.
+- **Series:** a repeating entry is one Google event per date, tied by a private `tgSeries` tag, so "this and all
+  later dates" can be moved, changed, deleted, made longer or shorter on the dashboard; in Google each date is changed on its own.
+- **Planned entries:** a tick box for dates that aren't confirmed yet: pale on the dashboard, "(planned)" at the end of
+  the title in Google (removing it there confirms the entry). When the website gets a date of the same type and day,
+  or Participant emails an event at the same time, the next sync deletes the planned one, unless it has notes.
+- **Special days:** `src/lib/special-days.js` calculates NRW holidays, carnival, quiet and bridge days for any year.
+  They are not written to Google. School holidays are a list up to summer 2030: add new years when
+  schulministerium.nrw publishes them.
+- **Dates that left the feeds** (autumn 2026 course, Rheinpark classes) are in `PAST_DATES` in
+  `src/lib/calendar.js`. From the first sync on, Google keeps the past by itself.
+- **Setup (owner), once:**
+  1. Google Calendar, signed in as vangelis.theodorakis@tangogarden.de → Other calendars → + → Create new
+     calendar, "Tango Garden", time zone Berlin.
+  2. Its settings → Shared with → add `ga-reader@tango-garden-seo.iam.gserviceaccount.com` with "Make changes
+     to events". If that choice is missing: admin.google.com → Apps → Google Workspace → Calendar → Sharing
+     settings → external sharing for secondary calendars must allow changes.
+  3. Turn on the Google Calendar API in the project `tango-garden-seo`:
+     `https://console.cloud.google.com/apis/library/calendar-json.googleapis.com?project=tango-garden-seo`
+  4. Same calendar settings → Integrate calendar → copy the Calendar ID into `GOOGLE_CALENDAR_ID` in
+     `workers/gardeners-api/wrangler.toml`.
+  5. Push the site, then redeploy the `tango-garden-gardeners` Worker as in section 1.
 
 ## 8. Gotchas
 
