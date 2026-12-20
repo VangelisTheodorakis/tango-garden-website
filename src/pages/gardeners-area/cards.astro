@@ -215,6 +215,7 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
 </BaseLayout>
 
 <script>
+  import { guardUnsaved } from '../../lib/unsaved';
   import { EMPTY_CARD, PRODUCTS, SLUG_RE, cardMarkup, cardUrl, cardWords, giftLink, tidyDraft, validateCard } from '../../../workers/gardeners-api/cards.js';
   import { qrSvg } from '../../lib/qr-style.js';
   import { giftCards } from '../../data/giftCards.js';
@@ -774,9 +775,9 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
     say('');
     showEditor();
   });
-  $('ce-back').addEventListener('click', () => {
-    if (form.dataset.dirty && !confirm('Back to all cards? Unsaved changes are lost.')) return;
-    showList();
+  const mayLeave = guardUnsaved(() => !$('ce-editor').hidden && !!form.dataset.dirty);
+  $('ce-back').addEventListener('click', async () => {
+    if (await mayLeave()) showList();
   });
 
   // ---- Live updates ----

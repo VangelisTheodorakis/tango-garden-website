@@ -2,7 +2,7 @@
 /**
  * The row of buttons on every Gardeners' Area page. Dashboard and Calendar are
  * two views of one page: GardenersCalendar.astro switches them without a reload
- * and moves the highlight.
+ * and moves the highlight. Also holds the popup of src/lib/unsaved.ts.
  */
 interface Props {
   current: 'dashboard' | 'cards' | 'emails';
@@ -19,6 +19,19 @@ const links = [
 <nav class="ga-nav" aria-label="Gardeners' Area">
   {links.map((l) => <a href={l.href} data-page={l.id} aria-current={l.id === current ? 'page' : undefined}>{l.label}</a>)}
 </nav>
+
+{current !== 'dashboard' && (
+  <dialog class="ga-unsaved" id="ga-unsaved" aria-labelledby="ga-unsaved-h">
+    <form method="dialog">
+      <h2 id="ga-unsaved-h">You have unsaved changes</h2>
+      <p>If you leave now, they are lost.</p>
+      <div>
+        <button value="leave">Leave without saving</button>
+        <button value="stay" class="is-main" autofocus>Keep editing</button>
+      </div>
+    </form>
+  </dialog>
+)}
 
 <style>
   /* Centred on the window, so it stays put between pages of different widths. */
@@ -47,6 +60,50 @@ const links = [
   .ga-nav a:not([aria-current]):hover,
   .ga-nav a:not([aria-current]):focus-visible {
     background: #e6efd8;
+  }
+  .ga-unsaved {
+    width: min(420px, calc(100vw - 32px));
+    margin: auto;
+    padding: 24px;
+    border: 1px solid #e2dcc0;
+    border-radius: 14px;
+    background: #fffdf6;
+    color: var(--text);
+    text-align: center;
+  }
+  .ga-unsaved::backdrop {
+    background: rgba(30, 36, 14, 0.45);
+  }
+  .ga-unsaved h2 {
+    margin: 0 0 6px;
+    font-size: 1.15rem;
+    color: var(--green);
+  }
+  .ga-unsaved p {
+    margin: 0 0 18px;
+  }
+  .ga-unsaved div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+  .ga-unsaved button {
+    font: inherit;
+    font-weight: 600;
+    font-size: 0.95rem;
+    min-height: 44px;
+    padding: 8px 20px;
+    border: 1.5px solid #a33a1c;
+    border-radius: 999px;
+    background: #fff;
+    color: #a33a1c;
+    cursor: pointer;
+  }
+  .ga-unsaved button.is-main {
+    border-color: var(--green);
+    background: var(--green);
+    color: #fff;
   }
   /* Phones: two by two. */
   @media (max-width: 639px) {
