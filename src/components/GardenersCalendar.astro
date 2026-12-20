@@ -907,7 +907,7 @@ import { MAX_DATES, REPEATS, TYPES } from '../lib/calendar.js';
 
   const SOURCE_TEXT: Record<string, string> = {
     website: "This date comes from the website's own dates and can't be changed here. It follows by itself when the website changes.",
-    popup: 'This event comes from Participant emails. Change or delete it there; the calendar follows by itself.',
+    popup: 'This event comes from Event confirmations. Change or delete it there; the calendar follows by itself.',
   };
 
   function readForm(): Partial<Entry> {
@@ -1130,9 +1130,9 @@ import { MAX_DATES, REPEATS, TYPES } from '../lib/calendar.js';
     .querySelectorAll<HTMLButtonElement>('#gc [data-view]')
     .forEach((b) => b.addEventListener('click', () => show(b.dataset.view as typeof view)));
 
-  // The button at the top of the dashboard; the address keeps the choice (#calendar).
+  // Dashboard and Calendar in the row of buttons (GardenersNav.astro); the address keeps the choice (#calendar).
   const page = document.querySelector<HTMLElement>('.gd')!;
-  const toggle = $('gd-view-btn');
+  const navLink = (id: string) => document.querySelector<HTMLAnchorElement>(`.ga-nav [data-page=${id}]`)!;
   const sub = page.querySelector<HTMLElement>('.gd-sub')!;
   const numbersText = sub.textContent;
   let opened = false;
@@ -1140,7 +1140,8 @@ import { MAX_DATES, REPEATS, TYPES } from '../lib/calendar.js';
     const on = location.hash === '#calendar';
     page.classList.toggle('is-calendar', on);
     $('gc').hidden = !on;
-    toggle.textContent = on ? '📊 Numbers' : '📅 Calendar';
+    navLink(on ? 'calendar' : 'dashboard').setAttribute('aria-current', 'page');
+    navLink(on ? 'dashboard' : 'calendar').removeAttribute('aria-current');
     sub.textContent = on ? 'All our classes, practicas and events in one place.' : numbersText;
     if (on && !opened) {
       opened = true;
@@ -1149,8 +1150,11 @@ import { MAX_DATES, REPEATS, TYPES } from '../lib/calendar.js';
     // The charts measure themselves, which doesn't work while they are hidden.
     if (!on) window.dispatchEvent(new Event('resize'));
   }
-  toggle.addEventListener('click', () => {
-    history.pushState(null, '', location.hash === '#calendar' ? location.pathname : '#calendar');
+  // Back to the dashboard without a reload. (The link to #calendar never reloads here.)
+  navLink('dashboard').addEventListener('click', (ev) => {
+    if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    ev.preventDefault();
+    if (location.hash) history.pushState(null, '', location.pathname);
     applyHash();
   });
   window.addEventListener('popstate', applyHash);

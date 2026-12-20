@@ -30,6 +30,7 @@ const PAGES = [
   '/pages/gift-cards',
   '/pages/you-ve-got-tango#class-pass',
   '/gardeners-area',
+  '/gardeners-area/emails',
   '/404',
   // German runs longer than English — the translations get the same checks.
   '/de',

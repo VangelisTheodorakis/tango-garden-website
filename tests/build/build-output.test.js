@@ -56,7 +56,7 @@ describe('pages', () => {
     // the QR page you-ve-got-tango)
     // + 12 products (all hidden, kept for direct-URL + price/variant data)
     // + 404
-    // + the private Gardeners' Area dashboard, its card editor and participant emails (English only)
+    // + the private Gardeners' Area dashboard, its card editor and event confirmations (English only)
     // + the personal advent card for-my-jini (English only)
     // + a German mirror under /de for every page in src/i18n/index.js translatedPaths
     expect(pages).toHaveLength(37 + translatedPaths.length);
@@ -328,6 +328,7 @@ describe('links', () => {
           (x) => x.route === path || x.route.replace(/\/$/, '') === path.replace(/\/$/, '')
         );
         if (!target || !id) continue;
+        if (href === '/gardeners-area#calendar') continue; // opens a view of that page, not a section
         if (!target.document.getElementById(id)) missing.push(`${p.file} -> ${href}`);
       }
     }

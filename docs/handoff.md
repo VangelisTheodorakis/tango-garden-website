@@ -21,7 +21,7 @@ Google Form (one per course, Winter 2027)  ──►  Response sheet (Google She
         └─► Apps Script sends it from bookings@ via GmailApp
 
 Gardeners' Area  tangogarden.de/gardeners-area   (Cloudflare Access, Google login)
-  also: /gardeners-area/cards (flip cards), /gardeners-area/emails (participant email drafts, 7d),
+  also: /gardeners-area/cards (flip cards), /gardeners-area/emails (Event confirmations, 7d),
   /gardeners-area#calendar (7e)
   page:  src/pages/gardeners-area.astro  (static, noindex, no GA on it)
   data:  /gardeners-area/api/report?days=7|28|90
@@ -226,7 +226,7 @@ count can't be undone (see open items).
   the top of that file; then `wrangler secret put CARD_MAIL_URL` and `CARD_MAIL_SECRET` on the
   `tango-garden-gardeners` Worker and redeploy it.
 
-## 7d. Participant emails (/gardeners-area/emails)
+## 7d. Event confirmations (/gardeners-area/emails; called Participant emails until December 2026)
 
 - **What:** the confirmation email for a one-off event (pop-up class, collaboration such as ESN or
   Heilandt), made into a Gmail draft from bookings@ with every participant in BCC. Nothing is sent
@@ -266,12 +266,12 @@ count can't be undone (see open items).
 
 ## 7e. Calendar (/gardeners-area#calendar)
 
-- **What:** the Calendar button on the dashboard swaps the numbers for a month or year view of all
+- **What:** the Calendar button in the row on every team page (`GardenersNav.astro`) swaps the numbers for a month or year view of all
   classes, practicas and events. Everyone with dashboard access can add, change and delete entries.
 - **Store:** the "Tango Garden" Google calendar of vangelis.theodorakis@tangogarden.de is the only store; the
   Worker (`workers/gardeners-api/calendar-api.js`) reads and writes it as the ga-reader service account. An
   entry added in Google shows on the dashboard (type "Other") and the other way round.
-- **Managed entries:** website dates (the four feeds, read live from tangogarden.de) and Participant emails
+- **Managed entries:** website dates (the four feeds, read live from tangogarden.de) and Event confirmations
   events are copied into Google daily (cron trigger) and when someone opens the calendar, at most every 10
   minutes. They are read-only on the dashboard, and changes to them in Google are overwritten. Past ones are
   never removed; a feed that can't be read changes nothing. The calendar never changes the website.
@@ -279,7 +279,7 @@ count can't be undone (see open items).
   later dates" can be moved, changed, deleted, made longer or shorter on the dashboard; in Google each date is changed on its own.
 - **Planned entries:** a tick box for dates that aren't confirmed yet: pale on the dashboard, "(planned)" at the end of
   the title in Google (removing it there confirms the entry). When the website gets a date of the same type and day,
-  or Participant emails an event at the same time, the next sync deletes the planned one, unless it has notes.
+  or Event confirmations an event at the same time, the next sync deletes the planned one, unless it has notes.
 - **Special days:** `src/lib/special-days.js` calculates NRW holidays, carnival, quiet and bridge days for any year.
   They are not written to Google. School holidays are a list up to summer 2030: add new years when
   schulministerium.nrw publishes them.

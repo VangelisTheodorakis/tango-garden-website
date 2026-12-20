@@ -9,9 +9,11 @@
  * shows clearly marked demo numbers for layout work.
  *
  * The Calendar button swaps the numbers for src/components/GardenersCalendar.astro.
+ * The buttons to the other team pages: src/components/GardenersNav.astro.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import GardenersCalendar from '../components/GardenersCalendar.astro';
+import GardenersNav from '../components/GardenersNav.astro';
 ---
 
 <BaseLayout
@@ -21,17 +23,13 @@ import GardenersCalendar from '../components/GardenersCalendar.astro';
   noindex
   analytics={false}
 >
+  <GardenersNav current="dashboard" />
   <div class="gd">
     <header class="gd-head">
       <div>
         <h1>Gardeners' Area</h1>
         <p class="gd-sub">How people find the courses and sign up.</p>
       </div>
-      <nav class="gd-nav" aria-label="Gardeners' Area">
-        <button type="button" class="gd-cards-btn gd-view-btn" id="gd-view-btn">📅 Calendar</button>
-        <a class="gd-cards-btn" href="/gardeners-area/cards">✉️ Personal cards</a>
-        <a class="gd-cards-btn" href="/gardeners-area/emails">📨 Participant emails</a>
-      </nav>
       <div class="gd-periods" role="group" aria-label="Period">
         <button type="button" data-days="7" aria-pressed="false">7 days</button>
         <button type="button" data-days="28" aria-pressed="true">28 days</button>
@@ -177,7 +175,7 @@ import GardenersCalendar from '../components/GardenersCalendar.astro';
     --gd-grid: rgba(37, 37, 37, 0.1);
     max-width: 960px;
     margin: 0 auto;
-    padding: 40px 16px 64px;
+    padding: 28px 16px 64px;
     color: var(--text);
   }
   .gd-head {
@@ -197,15 +195,6 @@ import GardenersCalendar from '../components/GardenersCalendar.astro';
     color: var(--text-light);
     margin: 4px 0 0;
   }
-  /* The title has its own row, so the buttons never have to squeeze in next to it. */
-  .gd-head > div:first-child {
-    flex-basis: 100%;
-  }
-  .gd-nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
   .gd-cards-btn {
     padding: 10px 20px;
     border-radius: 999px;
@@ -216,20 +205,14 @@ import GardenersCalendar from '../components/GardenersCalendar.astro';
     text-decoration: none;
     transition: background 0.2s ease;
   }
-  .gd-view-btn {
-    line-height: inherit;
-    font-family: inherit;
-    border: 0;
-    cursor: pointer;
+  .gd-cards-btn:hover,
+  .gd-cards-btn:focus-visible {
+    background: #a85a2c;
   }
   /* Calendar view: only the header and the calendar stay. */
   .gd.is-calendar > :not(.gd-head, .gc),
   .gd.is-calendar > .gd-head > .gd-periods {
     display: none;
-  }
-  .gd-cards-btn:hover,
-  .gd-cards-btn:focus-visible {
-    background: #a85a2c;
   }
   .gd-periods {
     display: inline-flex;

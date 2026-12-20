@@ -1,6 +1,6 @@
 ---
 /**
- * Gardeners' Area: participant emails.
+ * Gardeners' Area: event confirmations (until December 2026: Participant emails).
  *
  * Fill in a one-off event (pop-up class, collaboration), add its banner, see
  * the confirmation email as participants will, then upload the sign-up
@@ -18,26 +18,27 @@
  * localhost there is no API: the form, preview and spreadsheet reading work.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import GardenersNav from '../../components/GardenersNav.astro';
 import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
 ---
 
 <BaseLayout
-  title="Participant emails | Gardeners' Area | Tango Garden"
+  title="Event confirmations | Gardeners' Area | Tango Garden"
   description="Prepare the confirmation email for an event's participants as a Gmail draft."
   canonical="https://tangogarden.de/gardeners-area/emails"
   noindex
   analytics={false}
 >
+  <GardenersNav current="emails" />
   <div class="pe">
     <div class="pe-top" id="pe-top">
       <header class="pe-head">
         <div>
-          <h1>Participant emails</h1>
+          <h1>Event confirmations</h1>
           <p class="pe-sub">The confirmation email for an event, prepared as a Gmail draft from bookings@.</p>
         </div>
         <div class="pe-head-links">
           <button type="button" class="pe-link" id="pe-to-list" hidden>← Events</button>
-          <a class="pe-link" href="/gardeners-area">← Dashboard</a>
         </div>
       </header>
 
@@ -765,7 +766,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
   .pe {
     max-width: 1180px;
     margin: 0 auto;
-    padding: 40px 16px 64px;
+    padding: 16px 16px 64px;
     color: var(--text);
   }
   /* Title, buttons and the status line stay in view under the site menu (72px, sticky too). */

@@ -3,7 +3,7 @@
  * Personal cards:       GET /card/<slug> (public), and behind Access
  *                       GET/PUT/DELETE /gardeners-area/api/cards[/<slug>]
  *                       and /gardeners-area/api/card-drafts/<id>
- * Participant emails:   GET /event/<slug>.ics and /event/<slug>/banner.jpg (public), and
+ * Event confirmations:  GET /event/<slug>.ics and /event/<slug>/banner.jpg (public), and
  *                       behind Access /gardeners-area/api/events[/<slug>[/draft]] (events-api.js)
  * Calendar:             behind Access /gardeners-area/api/calendar[/<id>] (calendar-api.js)
  *

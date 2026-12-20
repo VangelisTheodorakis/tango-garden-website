@@ -1,0 +1,69 @@
+---
+/**
+ * The row of buttons on every Gardeners' Area page. Dashboard and Calendar are
+ * two views of one page: GardenersCalendar.astro switches them without a reload
+ * and moves the highlight.
+ */
+interface Props {
+  current: 'dashboard' | 'cards' | 'emails';
+}
+const { current } = Astro.props;
+const links = [
+  { id: 'dashboard', href: '/gardeners-area', label: '📊 Dashboard' },
+  { id: 'calendar', href: '/gardeners-area#calendar', label: '📅 Calendar' },
+  { id: 'cards', href: '/gardeners-area/cards', label: '✉️ Cards' },
+  { id: 'emails', href: '/gardeners-area/emails', label: '📨 Event confirmations' },
+];
+---
+
+<nav class="ga-nav" aria-label="Gardeners' Area">
+  {links.map((l) => <a href={l.href} data-page={l.id} aria-current={l.id === current ? 'page' : undefined}>{l.label}</a>)}
+</nav>
+
+<style>
+  /* Centred on the window, so it stays put between pages of different widths. */
+  .ga-nav {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    padding: 28px 16px 0;
+  }
+  .ga-nav a {
+    padding: 10px 20px;
+    border: 1.5px solid var(--green);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--green);
+    font-weight: 600;
+    font-size: 0.95rem;
+    text-align: center;
+    text-decoration: none;
+    transition: background 0.2s ease;
+  }
+  .ga-nav a[aria-current] {
+    background: var(--green);
+    color: #fff;
+  }
+  .ga-nav a:not([aria-current]):hover,
+  .ga-nav a:not([aria-current]):focus-visible {
+    background: #e6efd8;
+  }
+  /* Phones: two by two. */
+  @media (max-width: 639px) {
+    .ga-nav {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      padding-top: 20px;
+    }
+    .ga-nav a {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 6px 10px;
+      font-size: 0.88rem;
+      line-height: 1.25;
+    }
+  }
+</style>

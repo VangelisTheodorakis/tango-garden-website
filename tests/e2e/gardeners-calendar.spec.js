@@ -4,11 +4,29 @@ import { expect, test } from '@playwright/test';
  * The calendar of the Gardeners' Area. On localhost it runs on the real date
  * feeds, in memory, so these tests never reach Google.
  */
+const nav = (page, name) => page.getByRole('navigation', { name: "Gardeners' Area" }).getByRole('link', { name });
+
+test("every Gardeners' Area page has the same buttons, in the same place", async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 700 });
+  const places = new Set();
+  for (const name of ['Dashboard', 'Calendar', 'Cards', 'Event confirmations', 'Calendar', 'Dashboard']) {
+    await (page.url() === 'about:blank' ? page.goto('/gardeners-area') : nav(page, name).click());
+    await expect(nav(page, name)).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('.ga-nav [aria-current]')).toHaveCount(1);
+    await expect(page.locator('#gc:visible')).toHaveCount(name === 'Calendar' ? 1 : 0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    places.add(JSON.stringify(await nav(page, 'Cards').boundingBox()));
+  }
+  expect([...places]).toHaveLength(1);
+  await page.goBack();
+  await expect(nav(page, 'Calendar')).toHaveAttribute('aria-current', 'page');
+});
+
 test.describe("Gardeners' Area calendar", () => {
   test.beforeEach(async ({ page }) => {
     await page.clock.setFixedTime(new Date('2027-02-01T12:00:00+01:00'));
     await page.goto('/gardeners-area');
-    await page.locator('#gd-view-btn').click();
+    await nav(page, 'Calendar').click();
     await expect(page.locator('#gc-status')).toContainText('Demo');
   });
 
@@ -20,7 +38,8 @@ test.describe("Gardeners' Area calendar", () => {
     await expect(page.locator('#gc-title')).toHaveText('February 2027');
     await page.reload();
     await expect(page.locator('#gc')).toBeVisible();
-    await page.locator('#gd-view-btn').click();
+    await nav(page, 'Dashboard').click();
+    await expect(page).toHaveURL(/gardeners-area$/);
     await expect(page.locator('#gc')).toBeHidden();
     await expect(page.locator('#gd-visits')).toBeVisible();
     await expect(page.locator('#gd-trend svg')).toBeVisible();
@@ -147,7 +166,7 @@ test.describe("Gardeners' Area calendar", () => {
     for (const width of [320, 375, 768, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       if (width >= 768) {
-        const tops = await page.locator('.gd-nav > *').evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
+        const tops = await page.locator('.ga-nav > *').evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
         expect(new Set(tops).size, `header buttons on one line at ${width}px`).toBe(1);
       }
       for (const view of ['Month', 'Year']) {

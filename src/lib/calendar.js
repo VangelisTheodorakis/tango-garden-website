@@ -44,7 +44,7 @@ export const REPEATS = /** @type {const} */ ({
 });
 export const SOURCES = /** @type {const} */ ({
   website: 'the website dates',
-  popup: 'Participant emails',
+  popup: 'Event confirmations',
 });
 export const DEFAULT_PLACE = regularClasses.location;
 export const MAX_DATES = 60;
@@ -205,7 +205,7 @@ export function feedEntries(feeds) {
   return out;
 }
 
-/** The managed entry of one event saved under Participant emails. @returns {Entry} */
+/** The managed entry of one event saved under Event confirmations. @returns {Entry} */
 export const popupEntry = (ev) => ({
   title: ev.title,
   type: 'event',
@@ -229,7 +229,7 @@ export function mergeManaged(fromFeeds, popups) {
 
 /**
  * True if a planned entry has become real: the website (same type and day) or
- * Participant emails (same day and start) now has it. One with notes stays, so
+ * Event confirmations (same day and start) now has it. One with notes stays, so
  * nothing anyone wrote gets lost.
  */
 export const isReplaced = (entry, managed) =>

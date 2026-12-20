@@ -13,6 +13,7 @@
  * localhost there is no API: the editor, preview and QR work, publishing doesn't.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import GardenersNav from '../../components/GardenersNav.astro';
 import { EXAMPLE_CARDS, FONTS, FONT_LABELS, LANGS, PRODUCTS, cardUrl } from '../../../workers/gardeners-api/cards.js';
 
 const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang as keyof typeof LANGS], url: cardUrl(c.slug) }));
@@ -28,13 +29,13 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
   <link slot="head" rel="stylesheet" href="/assets/card/card.css" />
   <script slot="head" is:inline src="/assets/card/card.js" defer></script>
 
+  <GardenersNav current="cards" />
   <div class="ce">
     <header class="ce-head">
       <div>
         <h1>Cards</h1>
         <p class="ce-sub">Personal flip cards with their own link and QR code.</p>
       </div>
-      <a class="ce-link" href="/gardeners-area">← Dashboard</a>
     </header>
 
     <p class="ce-status" id="ce-status" role="status"></p>
@@ -809,7 +810,7 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
   .ce {
     max-width: 1120px;
     margin: 0 auto;
-    padding: 40px 16px 64px;
+    padding: 28px 16px 64px;
     color: var(--text);
   }
   .ce-head {
@@ -833,20 +834,6 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
   .ce small {
     color: #5b5f4a;
     font-size: 0.9rem;
-  }
-  .ce-link {
-    padding: 10px 20px;
-    border-radius: 999px;
-    background: var(--green);
-    color: #fff;
-    font-weight: 600;
-    font-size: 0.95rem;
-    text-decoration: none;
-    transition: background 0.2s ease;
-  }
-  .ce-link:hover,
-  .ce-link:focus-visible {
-    background: #a85a2c;
   }
   .ce-status {
     min-height: 1.5em;
