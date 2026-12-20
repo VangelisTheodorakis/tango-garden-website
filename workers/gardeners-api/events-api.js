@@ -8,7 +8,7 @@
  *   GET    /gardeners-area/api/events/<slug>        one event, to edit it
  *   PUT    /gardeners-area/api/events/<slug>        save (create or replace)
  *   DELETE /gardeners-area/api/events/<slug>        remove (its .ics and banner links stop working)
- *   POST   /gardeners-area/api/events/<slug>/draft  make a Gmail test draft to the signed-in team member
+ *   POST   /gardeners-area/api/events/<slug>/test   send the [TEST] email to the signed-in team member
  *   POST   /gardeners-area/api/events/<slug>/send   email each of { recipients: [...], again, updated } (at most MAX_SEND)
  *   POST   /gardeners-area/api/events/<slug>/check  who of { recipients: [...] } already got the email
  *
@@ -110,7 +110,7 @@ export async function handleEvents(request, env, url) {
 
   const [slug, action] = rest.replace(/^\//, '').replace(/\/$/, '').split('/');
   if (!SLUG_RE.test(slug ?? '')) return json({ error: 'invalid address' }, 400);
-  if (action && !['draft', 'send', 'check'].includes(action)) return json({ error: 'not found' }, 404);
+  if (action && !['test', 'send', 'check'].includes(action)) return json({ error: 'not found' }, 404);
 
   if (request.method === 'GET' && !action) {
     const ev = await env.CARDS.get(key(slug), 'json');
@@ -134,7 +134,7 @@ export async function handleEvents(request, env, url) {
     return json({ error: 'The request is not valid JSON.' }, 400);
   }
 
-  if (action === 'draft') return makeTestDraft(env, slug, user);
+  if (action === 'test') return sendTest(env, slug, user);
   if (action === 'send') return sendEmails(env, slug, input);
   if (action === 'check') return checkContacted(env, slug, input);
 
@@ -215,13 +215,13 @@ async function checkContacted(env, slug, input) {
   });
 }
 
-/** A Gmail draft of the email, with [TEST] in the subject, only to the signed-in team member. */
-async function makeTestDraft(env, slug, user) {
+/** The email with [TEST] in the subject, sent only to the signed-in team member. */
+async function sendTest(env, slug, user) {
   const ev = await env.CARDS.get(key(slug), 'json');
   if (!ev) return json({ error: 'Save the event first.' }, 404);
   const email = eventEmail(ev);
   const asked = await askMailer(env, {
-    draft: { to: user, bcc: [], subject: `[TEST] ${email.subject}`, html: email.html, text: email.text },
+    test: { to: user, subject: `[TEST] ${email.subject}`, html: email.html, text: email.text },
   });
   if (asked.error) return json({ error: asked.error }, asked.status);
 

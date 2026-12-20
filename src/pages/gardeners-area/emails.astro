@@ -4,9 +4,10 @@
  *
  * Fill in a one-off event (pop-up class, collaboration), add its banner, see
  * the confirmation email as participants will, then upload the sign-up
- * spreadsheet (.xlsx or .csv): the addresses are read in the browser, and
- * everyone new on it gets their own email from bookings@ after a short countdown
- * (Worker -> Apps Script mailer, which never sends an event's email twice).
+ * spreadsheet (.xlsx or .csv) or type the addresses (read in the browser), then
+ * "Send to me" (the [TEST] email) or "Send N emails": everyone new gets their own
+ * email from bookings@ (Worker -> Apps Script mailer, which never sends an event's
+ * email twice).
  *
  * Events (no participant data) are stored by the tango-garden-gardeners Worker
  * in KV (workers/gardeners-api/events-api.js), which also serves each event's
@@ -128,7 +129,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
         <fieldset class="pe-panel pe-people pe-drop" id="pe-people">
           <legend>Participants</legend>
           <label class="pe-btn pe-file">Upload sign-ups (.xlsx or .csv)<input type="file" id="pe-sheet" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" /></label>
-          <p class="pe-note">Or drop the file anywhere in this box. Everyone new on it gets the email by itself after 10 seconds; you can cancel until then. The file is read in this browser, and the addresses are not stored here.</p>
+          <p class="pe-note">Or drop the file anywhere in this box, or type the addresses below. The file is read in this browser, and the addresses are not stored here.</p>
           <label class="pe-field">
             <span>Email addresses, one per line</span>
             <textarea id="pe-recipients" rows="7" spellcheck="false" autocomplete="off" placeholder="name@example.com"></textarea>
@@ -137,10 +138,10 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
           <p class="pe-note" id="pe-skipped" hidden></p>
           <label class="pe-check"><input type="checkbox" id="pe-again" /> <span>Also include people who already got this email</span></label>
           <div class="pe-actions">
-            <button type="button" class="pe-btn" id="pe-test">Test draft to me</button>
+            <button type="button" class="pe-btn" id="pe-test">Send to me</button>
             <button type="button" class="pe-btn pe-primary" id="pe-send" disabled>Send</button>
           </div>
-          <p class="pe-note">Each participant gets their own email, so nobody sees the others and no copy comes to our inbox. All of them are in Gmail under Sent, with the label “event-confirmations”.</p>
+          <p class="pe-note">“Send to me” emails you the [TEST] version. “Send” emails everyone new on the list right away, each on their own, so nobody sees the others and no copy comes to our inbox. They are in Gmail under Sent, with the label “event-confirmations”.</p>
         </fieldset>
       </form>
 
@@ -415,7 +416,7 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     if (contacted.length) parts.push(`${contacted.length} already got this email`, `${good.length - contacted.length} new`);
     count.textContent = parts.join(' · ');
     btn.disabled = good.length <= left || bad.length > 0 || good.length > MAX_RECIPIENTS;
-    btn.textContent = good.length > left ? `Send to ${good.length - left}` : good.length ? 'No one new' : 'Send';
+    btn.textContent = good.length > left ? `Send ${good.length - left} email${good.length - left === 1 ? '' : 's'}` : good.length ? 'No one new' : 'Send';
     const skipped = $('pe-skipped');
     skipped.hidden = !left;
     skipped.textContent = left ? `Left out: ${contacted.join(', ')}` : '';
@@ -437,9 +438,11 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
       contacted = [];
       const people = updateCount();
       const result = `${found.length} email address${found.length === 1 ? '' : 'es'} found in ${file.name}.`;
-      if (LOCAL) return say(`${result} Sending only works on tangogarden.de.`, 'ok');
-      if (people.length > MAX_RECIPIENTS) return say(`${result} At most ${MAX_RECIPIENTS} can be sent at once.`, 'error');
-      await sendNew(true);
+      // An event that was never saved has no earlier email to check for.
+      if (!saved || LOCAL || people.length > MAX_RECIPIENTS) return say(result);
+      say(`${result} Checking who already got this email…`, 'busy');
+      const { fresh, contacted: had } = await checkContacted(saved.slug, people);
+      say(had.length ? `${result} ${had.length} already got this email, ${fresh.length} ${fresh.length === 1 ? 'is' : 'are'} new.` : result);
     } catch (err) {
       say(err instanceof Error ? err.message : 'That file could not be read.', 'error');
     }
@@ -521,15 +524,15 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     save();
   });
 
-  async function testDraft() {
+  async function sendTest() {
     const button = $<HTMLButtonElement>('pe-test');
     button.disabled = true;
-    say('Saving and making the test draft…', 'busy');
+    say('Saving and sending the test email…', 'busy');
     try {
       const ev = await save(true);
       if (!ev) return;
-      const res = await api(`/${ev.slug}/draft`, { method: 'POST', body: JSON.stringify({ test: true }) });
-      say(`Test draft made, to ${res.to}. Find it in Gmail → Drafts (account that sends as bookings@), send it to yourself and check it.`, 'ok');
+      const res = await api(`/${ev.slug}/test`, { method: 'POST', body: '{}' });
+      say(`Test email sent to ${res.to}, with [TEST] in the subject.`, 'ok');
     } catch (err) {
       say(err instanceof Error ? err.message : String(err), 'error');
     } finally {
@@ -537,48 +540,21 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
     }
   }
 
-  const COUNTDOWN = 10; // seconds
   const persons = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 
-  /**
-   * Emails everyone on the list who didn't get this event's email yet. After an
-   * upload it goes by itself when the countdown ends; the button, and sending
-   * again to people who already got it, wait for a click.
-   */
-  async function sendNew(uploaded: boolean) {
+  /** Emails everyone on the list who didn't get this event's email yet (or everyone, with "again"). */
+  async function sendNew() {
     const all = updateCount();
     const resend = again.checked;
     say(resend ? 'Saving…' : 'Saving and checking who already got this email…', 'busy');
     const sent: string[] = [];
-    let timer = 0;
     try {
       const ev = await save(true);
       if (!ev) return;
       const people = resend ? all : (await checkContacted(ev.slug, all)).fresh;
-      const had = all.length - people.length;
       if (!people.length) {
         return say(`No one new: everyone on this list (${all.length}) already got this email, or is in a draft waiting in Gmail.`, 'ok');
       }
-      const who = `${people.slice(0, 5).join(', ')}${people.length > 5 ? ` and ${people.length - 5} more` : ''}`;
-      const question = ask(
-        `Send “${ev.title}” (${fmtDate(ev.date)}) to ${persons(people.length)}: ${who}?${had ? ` ${had} on the list already got it and ${had === 1 ? 'is' : 'are'} left out.` : ''}${resend ? ' This includes people who already got it.' : ''}`,
-        'Send now'
-      );
-      if (uploaded && !resend) {
-        let left = COUNTDOWN;
-        const tick = () => ($('pe-dialog-yes').textContent = `Sending in ${left} s`);
-        tick();
-        timer = window.setInterval(() => {
-          left--;
-          if (left > 0) return tick();
-          clearInterval(timer);
-          reply(true);
-        }, 1000);
-      }
-      const yes = await question;
-      clearInterval(timer);
-      if (!yes) return say('Nothing was sent. The list is still here; use the Send button when you are ready.');
-
       sending = true;
       const failed: { to: string; error: string }[] = [];
       let skipped = 0;
@@ -600,13 +576,12 @@ import { DEFAULT_CHECKLIST } from '../../lib/event-email.js';
       // Some of the last part may be out already. The mailer skips those on the next try.
       say(sending && !resend ? `${problem} Sent to ${persons(sent.length)} for sure. Press Send again for the rest: nobody gets it twice.` : problem, 'error');
     } finally {
-      clearInterval(timer);
       sending = false;
       updateCount();
     }
   }
-  $('pe-test').addEventListener('click', testDraft);
-  $('pe-send').addEventListener('click', () => sendNew(false));
+  $('pe-test').addEventListener('click', sendTest);
+  $('pe-send').addEventListener('click', sendNew);
 
   // ---- List and editor ----
   const fmtDate = (iso?: string) =>

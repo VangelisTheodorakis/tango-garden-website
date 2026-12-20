@@ -23,7 +23,7 @@
  *   so the URL stays the same.
  *
  * It also sends the event confirmations (/gardeners-area/emails), one email per
- * participant: body.send, see sendToEach_. Test drafts: body.draft, see createDraft_.
+ * participant: body.send, see sendToEach_; and the [TEST] one to a team member: body.test.
  * And it tells who already got one (body.contacted), see contacted_, and how many
  * got each event's email so far (body.sentCounts), see sentCounts_.
  *
@@ -40,7 +40,7 @@ function doPost(e) {
     var secret = PropertiesService.getScriptProperties().getProperty('CARD_MAIL_SECRET');
     if (!secret || !sameText_(String(body.secret || ''), secret)) return reply_({ ok: false, error: 'unauthorized' });
     if (body.send) return reply_(sendToEach_(body.send));
-    if (body.draft) return reply_(createDraft_(body.draft));
+    if (body.test) return reply_(sendTest_(body.test));
     if (body.contacted) return reply_(contacted_(body.contacted));
     if (body.sentCounts) return reply_(sentCounts_());
 
@@ -155,26 +155,20 @@ function sentKey_(slug, address) {
   return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, slug + ' ' + address));
 }
 
-/**
- * Makes a Gmail draft instead of sending: the test of an event confirmation, to
- * the signed-in team member. (Until December 2026 also the real ones, with
- * everyone in BCC and To = bookings@ itself.)
- */
-var MAX_BCC = 450;
 var EMAIL_RE_ = /^[^\s@<>"',;:()]+@[^\s@<>"',;:()]+\.[a-z]{2,}$/i;
 
-function createDraft_(d) {
-  var to = String(d.to || FROM);
-  var bcc = d.bcc || [];
+/** The [TEST] email of an event, sent right away to the team member who asked. No label, so it never counts. */
+function sendTest_(t) {
+  var to = String(t.to || '');
   if (!EMAIL_RE_.test(to)) return { ok: false, error: 'invalid address: ' + to };
-  if (bcc.length > MAX_BCC) return { ok: false, error: 'too many recipients (at most ' + MAX_BCC + ')' };
-  for (var i = 0; i < bcc.length; i++) {
-    if (!EMAIL_RE_.test(String(bcc[i]))) return { ok: false, error: 'invalid address: ' + bcc[i] };
-  }
-  var options = { htmlBody: String(d.html || ''), name: 'Tango Garden Team', from: FROM, replyTo: REPLY_TO };
-  if (bcc.length) options.bcc = bcc.join(',');
-  var draft = GmailApp.createDraft(to, String(d.subject || ''), String(d.text || ''), options);
-  return { ok: true, draftId: draft.getId(), messageId: draft.getMessage().getId(), recipients: bcc.length };
+  if (String(t.subject || '').indexOf('[TEST]') !== 0) return { ok: false, error: 'not a test' };
+  GmailApp.sendEmail(to, String(t.subject), String(t.text || ''), {
+    htmlBody: String(t.html || ''),
+    name: 'Tango Garden Team',
+    from: FROM,
+    replyTo: REPLY_TO,
+  });
+  return { ok: true };
 }
 
 /**

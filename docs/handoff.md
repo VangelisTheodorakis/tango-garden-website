@@ -235,8 +235,8 @@ count can't be undone (see open items).
   "before you come" points), add a banner (any image, made into a 1120 px JPEG in the browser),
   save. Upload the sign-up sheet (.xlsx or .csv): it is read in the browser
   (`src/lib/xlsx-cells.js`, no library) and only the addresses found go on. The event is saved,
-  and everyone new on the list gets the email after a 10-second countdown that can be cancelled. "Test draft to me"
-  makes a `[TEST]` draft to the signed-in team member; "Send" does the same as an upload, for a typed list.
+  or type the addresses. Then "Send to me" emails the `[TEST]` version to the signed-in team member, and
+  "Send N emails" emails everyone new on the list right away (N = those who didn't get it yet).
 - **Nobody gets it twice:** an upload asks the mailer who already got this event's email (`contacted_`: messages from
   bookings@ in Sent or Drafts that link `/event/<slug>.ics`, found by the Gmail label `event-confirmations`, or by
   bookings@ → bookings@ for the old BCC ones) and `sendToEach_` checks again itself while sending. Gmail is the
@@ -262,7 +262,7 @@ count can't be undone (see open items).
   → Manage deployments → Edit → New version; same URL, no new secrets), push the site, and
   redeploy the `tango-garden-gardeners` Worker as in section 1 (adds the `tangogarden.de/event/*`
   route). The Access app on `/gardeners-area` covers the new page.
-- **Check after the first test draft:** links must be the real addresses (no `google.com/url`
+- **Check after the first test email:** links must be the real addresses (no `google.com/url`
   wrapper) and both images must show.
 
 **Unsaved changes:** the card and event editors ask before a link, "← Events" / "All cards" or closing the tab loses

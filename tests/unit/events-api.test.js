@@ -115,13 +115,13 @@ describe('events API', () => {
     expect(mailer).not.toHaveBeenCalled();
   });
 
-  it('sends a test draft only to the signed-in team member', async () => {
+  it('sends the test email only to the signed-in team member', async () => {
     await call(env, 'PUT', '/gardeners-area/api/events/heilandt-tango', event);
-    await call(env, 'POST', '/gardeners-area/api/events/heilandt-tango/draft', { test: true, recipients: ['x@y.de'] });
-    const sent = JSON.parse(mailer.mock.calls[0][1].body);
-    expect(sent.draft.to).toBe('team@tangogarden.de');
-    expect(sent.draft.bcc).toEqual([]);
-    expect(sent.draft.subject.startsWith('[TEST] ')).toBe(true);
+    const res = await call(env, 'POST', '/gardeners-area/api/events/heilandt-tango/test', { recipients: ['x@y.de'] });
+    expect(await res.json()).toEqual({ ok: true, to: 'team@tangogarden.de' });
+    const { test } = JSON.parse(mailer.mock.calls[0][1].body);
+    expect(test.to).toBe('team@tangogarden.de');
+    expect(test.subject.startsWith('[TEST] ')).toBe(true);
   });
 
   it('passes on how many got each event’s email, from the mailer', async () => {
@@ -151,10 +151,10 @@ describe('events API', () => {
     expect(res.status).toBe(502);
   });
 
-  it('explains an old mailer without drafts', async () => {
+  it('explains an old mailer', async () => {
     mailer.mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, error: 'no messages' })));
     await call(env, 'PUT', '/gardeners-area/api/events/heilandt-tango', event);
-    const res = await call(env, 'POST', '/gardeners-area/api/events/heilandt-tango/draft', { test: true });
+    const res = await call(env, 'POST', '/gardeners-area/api/events/heilandt-tango/test', {});
     expect(res.status).toBe(502);
     expect((await res.json()).error).toContain('new version of CardMailer.gs');
   });

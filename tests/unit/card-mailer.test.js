@@ -41,6 +41,7 @@ function mailer({ searchLags = false } = {}) {
     GmailApp: {
       getUserLabelByName: () => null,
       createLabel: (name) => name,
+      sendEmail: (to, subject, text, options) => mails.push({ to, subject, text, options, test: true }),
       createDraft: (to, subject, text, options) => ({
         send() {
           if (to === state.fail) throw new Error('quota');
@@ -111,6 +112,13 @@ describe('CardMailer.gs, event confirmations', () => {
     expect(m.send(['bad@example.com', 'ana@example.com'])).toMatchObject({ sent: ['ana@example.com'], failed: [{ to: 'bad@example.com', error: 'quota' }] });
     m.state.fail = '';
     expect(m.send(['bad@example.com', 'ana@example.com'])).toMatchObject({ sent: ['bad@example.com'], skipped: ['ana@example.com'] });
+  });
+
+  it('sends the test to the team member only, and it never counts', () => {
+    expect(m.post({ test: { to: 'team@tangogarden.de', subject: '[TEST] See you soon', html: HTML, text: 'x' } })).toEqual({ ok: true });
+    expect(m.mails).toMatchObject([{ to: 'team@tangogarden.de', options: { from: 'bookings@tangogarden.de' } }]);
+    expect(m.post({ test: { to: 'a@b.de', subject: 'See you soon', html: HTML } }).ok).toBe(false);
+    expect(m.post({ contacted: { slug: 'pop-up' } }).addresses).toEqual([]);
   });
 
   it('refuses a wrong secret, bad addresses and long lists', () => {
