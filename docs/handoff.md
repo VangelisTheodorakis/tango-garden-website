@@ -211,13 +211,13 @@ count can't be undone (see open items).
      app on `/gardeners-area` covers sub-paths; if it doesn't, add `gardeners-area/cards` to it.
 - Jini's first card (`/pages/for-my-jini`) is a static page from before the editor; it stays as is.
 - **Order and emails:** each card can carry the buyer and recipient names, the gift (2/4 practicas
-  or the 1-/4-Class Pass, each at the normal or the student price, prices from `src/data/giftCards.js`), an invoice email and a card
+  or the 1-/4-Class Pass, each at the normal or the student price, a private class, or a special class at its own price; private and special classes can have their own duration, prices from `src/data/giftCards.js`), an invoice email and a card
   email (they can be different people). Private: never on the card page. On publish the editor
   can send the **invoice** (email + PDF) to the buyer and the **card email** (link + QR PNG) to the
   recipient. Templates: `src/lib/card-emails.js` (same look as the registration email).
 - **Invoices:** simplified invoice (Kleinbetragsrechnung, § 33 UStDV; all gift cards are under
   €250) with the § 19 UStG note, numbered `TG-GIFTCARD-001`, `002`… (one running count, not reset per year). Each is also stored on its own
-  in KV (`invoice:<number>`) and survives deleting the card; publishing emails the invoice and the card once (each only if not sent yet), with no resend from the editor.
+  in KV (`invoice:<number>`) and survives deleting the card; publishing emails the invoice and the card once (each only if not sent yet), unless "Send again" is ticked when editing a published card. If the names, gift, duration or amount changed, the resent invoice is a corrected one: same number, today's date, naming the version it replaces; the original stays in KV and the correction is kept as `invoice:<number>:corrected-<n>`.
   The PDFs sent are in bookings@'s Sent folder. Have the accountant confirm the format once.
   Test sends: an invoice to an address in `TEST_EMAILS` (wrangler.toml `[vars]`) is always
   `TG-GIFTCARD-123` and nothing of it is stored, so the real count is untouched.

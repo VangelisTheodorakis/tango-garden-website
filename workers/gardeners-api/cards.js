@@ -26,8 +26,8 @@ export const FONT_LABELS = {
 /** The card's language: its own small words, its button's page and the card email. The invoice stays English. */
 export const LANGS = { en: 'English', de: 'Deutsch' };
 const WORDS = {
-  en: { tap: 'Tap to open', open: 'Open the card', close: 'Close the card', details: 'See your gift' },
-  de: { tap: 'Zum Öffnen tippen', open: 'Karte öffnen', close: 'Karte schließen', details: 'Dein Geschenk ansehen' },
+  en: { tap: 'Tap to open', open: 'Open the card', close: 'Close the card', details: 'See your gift', classes: 'See our classes' },
+  de: { tap: 'Zum Öffnen tippen', open: 'Karte öffnen', close: 'Karte schließen', details: 'Dein Geschenk ansehen', classes: 'Unsere Kurse ansehen' },
 };
 const langOf = (v) => (v === 'de' ? 'de' : 'en');
 export const cardWords = (lang) => WORDS[langOf(lang)];
@@ -71,10 +71,12 @@ export const EMPTY_CARD = {
   detailsUrl: '/pages/you-ve-got-tango',
   senderName: '',
   recipientName: '',
-  /** A key of PRODUCTS: a gift card slug, plus "-student" at the student price, or a private class. */
+  /** A key of PRODUCTS: a gift card slug, plus "-student" at the student price, or a private or special class. */
   product: '',
   /** Invoice amount in euros, e.g. "52.50"; empty = the gift's price. */
   amount: '',
+  /** Length in minutes of a private or special class, e.g. "90"; empty = the usual one. */
+  duration: '',
   paid: true,
   invoiceEmail: '',
   cardEmail: '',
@@ -114,6 +116,12 @@ export function validateCard(input) {
   const amount = invoiceAmount(input.amount);
   if (amount === null) return { error: 'The custom amount must be a number from 1 to 1000 euros, e.g. 52.50.' };
   card.amount = amount;
+  const { minutes, price } = PRODUCTS[card.product];
+  const duration = minutes === undefined ? '' : classDuration(input.duration);
+  if (duration === null) return { error: 'The duration must be between 15 minutes and 10 hours.' };
+  card.duration = duration;
+  if (!amount && price === null) return { error: 'A special class has no fixed price: add the custom amount.' };
+  if (!amount && duration && Number(duration) !== minutes) return { error: 'Add the custom amount for this duration.' };
   if (!card.invoiceEmail) return { error: 'Add the invoice email.' };
   for (const key of ['invoiceEmail', 'cardEmail']) {
     card[key] = card[key].toLowerCase();
@@ -130,7 +138,7 @@ export function validateCard(input) {
  */
 export function tidyDraft(input) {
   const card = /** @type {Card} */ ({ ...EMPTY_CARD });
-  for (const [key, max] of Object.entries({ ...LIMITS, slug: 60, amount: 8 })) card[key] = str(input?.[key]).slice(0, max);
+  for (const [key, max] of Object.entries({ ...LIMITS, slug: 60, amount: 8, duration: 8 })) card[key] = str(input?.[key]).slice(0, max);
   if (!Object.keys(LIMITS).some((key) => card[key])) return { error: 'This draft is still empty.' };
   card.font = FONTS.includes(input.font) ? input.font : 'mixed';
   card.lang = langOf(input.lang);
@@ -150,11 +158,18 @@ export function invoiceAmount(v) {
   return n >= 1 && n <= 1000 ? n.toFixed(2) : null;
 }
 
-/** The button under the opened card: that gift's part of the You've Got Tango page (a private class: its own page), in the card's language. */
+/** A class length in minutes: "90"; '' when left empty; null when it isn't a sensible one. */
+export function classDuration(v) {
+  const s = str(typeof v === 'number' ? String(v) : v);
+  if (!s) return '';
+  return /^\d{1,3}$/.test(s) && Number(s) >= 15 && Number(s) <= 600 ? String(Number(s)) : null;
+}
+
+/** The button under the opened card: that gift's part of the You've Got Tango page (a private class: its own page; a special class: all classes), in the card's language. */
 export function giftLink(product, lang = 'en') {
   return product
     ? {
-        detailsLabel: cardWords(lang).details,
+        detailsLabel: product === 'special-class' ? cardWords(lang).classes : cardWords(lang).details,
         detailsUrl:
           (langOf(lang) === 'de' ? '/de' : '') +
           (PRODUCTS[product]?.url ?? `/pages/you-ve-got-tango#${PRODUCTS[product]?.gift ?? product}`),

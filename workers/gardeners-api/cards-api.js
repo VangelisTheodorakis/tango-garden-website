@@ -20,8 +20,8 @@
  * itself (Origin), so another page can't post with the signed-in cookie.
  */
 import { verifyAccess } from './access.js';
-import { EXAMPLE_CARDS, PAGE_HEADERS, PRODUCTS, SLUG_RE, cardPage, gonePage, isExample, tidyDraft, validateCard } from './cards.js';
-import { cardEmail, invoiceDocument, invoiceEmail } from '../../src/lib/card-emails.js';
+import { EXAMPLE_CARDS, PAGE_HEADERS, SLUG_RE, cardPage, gonePage, isExample, tidyDraft, validateCard } from './cards.js';
+import { cardEmail, invoiceDiffers, invoiceDocument, invoiceEmail, invoiceFacts } from '../../src/lib/card-emails.js';
 
 const API = '/gardeners-area/api/cards';
 const DRAFTS = '/gardeners-area/api/card-drafts/';
@@ -166,7 +166,7 @@ async function handleDraft(request, env, url) {
   if ('error' in result) return json({ error: result.error }, 400);
   const card = { ...result.card, updated: new Date().toISOString() };
   const metadata = {};
-  for (const k of ['title', 'updated', 'senderName', 'recipientName', 'product', 'amount']) metadata[k] = card[k] || undefined;
+  for (const k of ['title', 'updated', 'senderName', 'recipientName', 'product', 'amount', 'duration']) metadata[k] = card[k] || undefined;
   if (card.lang === 'de') metadata.lang = 'de';
   await env.CARDS.put(draftKey(id), JSON.stringify(card), { metadata });
   return json({ draft: { id, ...metadata } });
@@ -183,6 +183,7 @@ function saveCard(env, card) {
       product: card.product || undefined,
       lang: card.lang === 'de' ? 'de' : undefined,
       amount: card.amount || undefined,
+      duration: card.duration || undefined,
       invoice: card.invoice?.number,
       sent: card.sent,
     },
@@ -193,14 +194,22 @@ function saveCard(env, card) {
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());
 
 /**
- * The card's invoice: the one already issued, or a new one with the next
+ * The card's invoice: the one already issued, a corrected version of it if the
+ * card now says something else (same number, dated today, naming what it replaces;
+ * kept as invoice:<number>:corrected-<n>, the original stays as it was), or a new one with the next
  * gift card number (TG-GIFTCARD-001, one running count). Each invoice is also kept on its own
  * (invoice:<number>), so deleting the card never deletes the invoice.
  * KV has no transactions; at a few cards a week, two invoices in the same
  * second are not a real risk.
  */
 async function invoiceFor(env, card) {
-  if (card.invoice) return card.invoice;
+  if (card.invoice) {
+    if (!invoiceDiffers(card.invoice, card)) return card.invoice;
+    const { number, date, correction = 0 } = card.invoice;
+    const corrected = { ...newInvoice(card, number), corrects: date, correction: correction + 1 };
+    await env.CARDS.put(`invoice:${number}:corrected-${corrected.correction}`, JSON.stringify(corrected));
+    return corrected;
+  }
   const seqKey = 'invoice-seq:giftcard';
   const next = Number((await env.CARDS.get(seqKey)) ?? 0) + 1;
   await env.CARDS.put(seqKey, String(next));
@@ -219,15 +228,11 @@ const isTestEmail = (env, email) =>
     .includes(String(email).toLowerCase());
 
 function newInvoice(card, number) {
-  const product = PRODUCTS[card.product];
   return {
     number,
     date: today(),
-    buyer: card.senderName,
-    recipient: card.recipientName,
-    product: card.product,
-    productName: product.name,
-    amount: card.amount ? Number(card.amount) : product.price,
+    ...invoiceFacts(card),
+    duration: card.duration || undefined,
     paid: card.paid,
     email: card.invoiceEmail,
     card: card.slug,
@@ -260,7 +265,7 @@ async function sendEmails(env, slug, input) {
       kind: 'invoice',
       to: card.invoiceEmail,
       ...invoiceEmail(invoice),
-      pdf: { name: `Tango-Garden-Invoice-${invoice.number}.pdf`, html: invoiceDocument(invoice) },
+      pdf: { name: `Tango-Garden-Invoice-${invoice.number}${invoice.corrects ? '-corrected' : ''}.pdf`, html: invoiceDocument(invoice) },
     });
   }
   if (input.card) {

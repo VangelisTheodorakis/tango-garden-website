@@ -88,7 +88,7 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
               <span>Gift *</span>
               <select name="product" required>
                 <option value="">Choose the gift</option>
-                {Object.entries(PRODUCTS).map(([slug, p]) => <option value={slug}>€{p.price} · {p.label}</option>)}
+                {Object.entries(PRODUCTS).map(([slug, p]) => <option value={slug}>{p.price === null ? `${p.label} · your own price` : `€${p.price} · ${p.label}`}</option>)}
               </select>
             </label>
             <label class="ce-field">
@@ -97,6 +97,13 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
             </label>
           </div>
           <small class="ce-amount-hint">Leave the amount empty to invoice the gift's price.</small>
+          <div class="ce-pair" id="ce-duration" hidden>
+            <label class="ce-field"><span>Duration</span><input name="duration" inputmode="decimal" maxlength="5" autocomplete="off" /></label>
+            <label class="ce-field">
+              <span>In</span>
+              <select name="durationUnit"><option value="min">Minutes</option><option value="h">Hours</option></select>
+            </label>
+          </div>
           <div class="ce-pair">
             <label class="ce-field"><span>Invoice email *</span><input name="invoiceEmail" type="email" required maxlength="120" autocomplete="off" spellcheck="false" /></label>
             <label class="ce-field"><span>Card email (optional)</span><input name="cardEmail" type="email" maxlength="120" autocomplete="off" spellcheck="false" /></label>
@@ -126,7 +133,7 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
           <label class="ce-field">
             <span>Link</span>
             <span class="ce-slug"><span class="ce-prefix">tangogarden.de/card/</span><input name="slug" autocomplete="off" spellcheck="false" placeholder="for-my-jini" maxlength="60" /></span>
-            <small>Lowercase letters, numbers and dashes. Fills in from the title.</small>
+            <small>Lowercase letters, numbers and dashes. Fills in from the title. Fixed once the card is published.</small>
           </label>
         </fieldset>
 
@@ -164,6 +171,13 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
               ))
             }
           </div>
+        </fieldset>
+
+        <fieldset class="ce-again" id="ce-again" hidden>
+          <legend>Send again</legend>
+          <label class="ce-check" id="ce-again-invoice"><input type="checkbox" /> <span></span></label>
+          <label class="ce-check" id="ce-again-card"><input type="checkbox" /> <span></span></label>
+          <small>Tick what should be emailed again when you publish. With nothing ticked, only the card page changes.</small>
         </fieldset>
 
         <div class="ce-actions">
@@ -217,6 +231,7 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
 <script>
   import { guardUnsaved } from '../../lib/unsaved';
   import { EMPTY_CARD, PRODUCTS, SLUG_RE, cardMarkup, cardUrl, cardWords, giftLink, tidyDraft, validateCard } from '../../../workers/gardeners-api/cards.js';
+  import { euro, giftName, invoiceDiffers, invoiceFacts } from '../../lib/card-emails.js';
   import { qrSvg } from '../../lib/qr-style.js';
   import { giftCards } from '../../data/giftCards.js';
 
@@ -243,10 +258,11 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
     product?: string;
     lang?: string;
     amount?: string;
+    duration?: string;
     invoice?: string;
     sent?: { invoice?: string; card?: string };
   }[] = [];
-  type Draft = { id: string; title?: string; updated?: string; senderName?: string; recipientName?: string; product?: string; lang?: string; amount?: string };
+  type Draft = { id: string; title?: string; updated?: string; senderName?: string; recipientName?: string; product?: string; lang?: string; amount?: string; duration?: string };
   let editing = ''; // slug of the published card loaded for editing
   let draftId = ''; // id of the draft loaded for editing
   // Drafts saved (or removed: null) since the page opened: the stored list can lag up to a minute.
@@ -267,6 +283,10 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
       (card as Record<string, unknown>)[k] = String(data.get(k) ?? '');
     }
     card.paid = true;
+    // Kept in minutes; "1,5" hours is fine too.
+    card.duration = card.duration.trim().replace(',', '.');
+    const hours = Number(card.duration) * 60;
+    if (card.duration && data.get('durationUnit') === 'h' && Number.isFinite(hours)) card.duration = String(Math.round(hours));
     if (sameEmail.checked) card.cardEmail = card.invoiceEmail;
     return Object.assign(card, giftLink(card.product, card.lang));
   }
@@ -282,6 +302,10 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
   sameEmail.addEventListener('change', syncSameEmail);
   invoiceEmailInput.addEventListener('input', syncSameEmail);
 
+  const durationInput = form.elements.namedItem('duration') as HTMLInputElement;
+  const durationUnit = form.elements.namedItem('durationUnit') as HTMLSelectElement;
+  const again = (id: string) => $(id).querySelector('input')!;
+
   function fillForm(card: Partial<Card>) {
     const c = { ...EMPTY_CARD, ...card };
     sameEmail.checked = !!c.cardEmail && c.cardEmail === c.invoiceEmail;
@@ -292,6 +316,10 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
       else if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)
         el.value = String(v ?? '');
     }
+    const wholeHours = Number(c.duration) >= 120 && Number(c.duration) % 60 === 0;
+    if (wholeHours) durationInput.value = String(Number(c.duration) / 60);
+    durationUnit.value = wholeHours ? 'h' : 'min';
+    for (const id of ['ce-again-invoice', 'ce-again-card']) again(id).checked = false;
     loaded = card as Loaded;
     delete form.dataset.dirty;
     syncSameEmail();
@@ -300,10 +328,34 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
 
   // ---- What the Worker already did for the loaded card: invoice, emails ----
   type Loaded = Partial<Card> & {
-    invoice?: { number: string; date: string; amount: number };
+    invoice?: { number: string; date: string; amount: number; buyer: string; recipient: string; productName: string };
     sent?: { invoice?: string; card?: string };
   };
   let loaded: Loaded = {};
+
+  // The duration is only for classes whose length can vary.
+  function showDuration(card: Card) {
+    const minutes = PRODUCTS[card.product]?.minutes;
+    $('ce-duration').hidden = minutes === undefined;
+    durationInput.placeholder = minutes ? String(durationUnit.value === 'h' ? minutes / 60 : minutes) : 'Optional';
+  }
+
+  // "Send again": for emails that already went out. An invoice that no longer
+  // matches the card goes out as a corrected one, with the same number.
+  function showAgain(card: Card) {
+    const { sent = {}, invoice } = loaded;
+    $('ce-again').hidden = !sent.invoice && !sent.card;
+    $('ce-again-invoice').hidden = !sent.invoice;
+    $('ce-again-card').hidden = !sent.card;
+    let change = '';
+    const checked = validateCard(card);
+    if (invoice && 'card' in checked && invoiceDiffers(invoice, checked.card)) {
+      const now = invoiceFacts(checked.card).amount ?? 0;
+      change = now === invoice.amount ? ', corrected' : `, corrected: ${euro(now)} instead of ${euro(invoice.amount)}`;
+    }
+    $('ce-again-invoice').querySelector('span')!.textContent = `Invoice to ${card.invoiceEmail || '…'}${change}`;
+    $('ce-again-card').querySelector('span')!.textContent = `Card to ${card.cardEmail || '… (add the card email)'}`;
+  }
 
   // Publishing emails what hasn't gone yet: the invoice, and the card if there's a card email.
   function showOrderState() {
@@ -421,6 +473,8 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
   // ---- Preview, fit check, QR ----
   function render() {
     const card = readForm();
+    showDuration(card);
+    showAgain(card);
     const shown = card.title ? card : { ...card, title: 'Your title' };
     const wasOpen = stage.querySelector('.tgc-card')?.getAttribute('aria-pressed') === 'true';
     stage.innerHTML = cardMarkup(shown);
@@ -514,7 +568,7 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
         .filter((d): d is Draft => !!d)
         .sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? ''));
       const giftOf = (c: Draft) =>
-        c.product ? (PRODUCTS[c.product]?.name ?? c.product) + (c.amount ? ` · €${c.amount} custom` : '') : '';
+        c.product ? giftName(c.product, c.duration) + (c.amount ? ` · €${c.amount} custom` : '') : '';
       const de = (c: { lang?: string }) => (c.lang === 'de' ? ' <span class="ce-tag">DE</span>' : '');
       const people = (c: { senderName?: string; recipientName?: string }) =>
         c.senderName || c.recipientName ? `${esc(c.senderName || '?')} → ${esc(c.recipientName || '?')}` : '—';
@@ -570,7 +624,7 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
         slugTouched = true;
         render();
         showEditor();
-        say(`Editing /card/${edit}. Publish to save the changes.`);
+        say(`Editing /card/${edit}. Publish to save the changes; to email it again, tick "Send again" at the end.`);
       } else if (del) {
         if (!confirm(`Delete /card/${del}? This can't be undone. The link and QR code will show "This card has been opened".`)) return;
         await api(`/${del}`, { method: 'DELETE' });
@@ -621,8 +675,8 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
       loaded = saved.card;
       let message = `Published: ${link}.`;
       say(message, 'ok', true);
-      const wantInvoice = !loaded.sent?.invoice;
-      const wantCard = !!card.cardEmail && !loaded.sent?.card;
+      const wantInvoice = !loaded.sent?.invoice || again('ce-again-invoice').checked;
+      const wantCard = !!card.cardEmail && (!loaded.sent?.card || again('ce-again-card').checked);
       if (wantInvoice || wantCard) {
         say(`Published: ${link}. Sending the emails…`, 'ok', true);
         showProgress('Published. Sending the emails…');
@@ -636,6 +690,7 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
           }),
         });
         loaded = res.card;
+        for (const id of ['ce-again-invoice', 'ce-again-card']) again(id).checked = false;
         const what = res.sent.map((k: string) => (k === 'invoice' ? `invoice ${res.invoice}` : 'card email')).join(' and ');
         message = `Published: ${link}. Sent the ${esc(what)}.`;
       }
@@ -710,6 +765,8 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
     $('ce-list').hidden = true;
     $('ce-editor').hidden = false;
     saveDraftBtn.hidden = !!editing; // a published card is already live
+    // Its link is out, and a new link would be a new card with a second invoice.
+    slugInput.readOnly = !!editing;
     render();
     fitDesktop();
     window.scrollTo({ top: 0 });
@@ -1042,6 +1099,23 @@ const examples = Object.values(EXAMPLE_CARDS).map((c) => ({ lang: LANGS[c.lang a
   }
   .ce-check input:disabled + span {
     color: #8a8d78;
+  }
+  .ce-pair[hidden],
+  .ce-again[hidden],
+  .ce-check[hidden] {
+    display: none;
+  }
+  .ce-form .ce-again {
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #f1f3e4;
+  }
+  .ce-again legend {
+    float: left;
+    width: 100%;
+  }
+  .ce-again legend + * {
+    clear: both;
   }
   .ce-invoice {
     margin-top: 8px;

@@ -431,11 +431,77 @@ describe('invoice and card emails', () => {
     const { cards } = await (await call(env, '/gardeners-area/api/cards')).json();
     expect(cards[0].amount).toBe('52.50');
 
-    // An invoice already issued keeps its amount when the card changes.
-    await put(env, { ...order, amount: '' });
-    const again = await (await send(env, 'for-my-jini', { invoice: true })).json();
-    expect(again.card.invoice.amount).toBe(52.5);
     vi.unstubAllGlobals();
+  });
+
+  it('corrects an issued invoice when resent: same number, says what it replaces, keeps the original', async () => {
+    const posted = [];
+    const env = mailEnv(async (url, init) => {
+      posted.push(JSON.parse(init.body).messages[0]);
+      return new Response(JSON.stringify({ ok: true }));
+    });
+    const kept = (key) => JSON.parse(env.CARDS.store.get(key).value);
+    const wrong = { ...order, product: 'private-class-couple' };
+    await put(env, wrong);
+    await send(env, 'for-my-jini', { invoice: true });
+
+    // Resent unchanged (or with only other words or another address): the same invoice, not a correction.
+    await put(env, { ...wrong, message: 'Edited.', invoiceEmail: 'new@example.com' });
+    await send(env, 'for-my-jini', { invoice: true });
+    expect(posted[1].to).toBe('new@example.com');
+    expect(posted[1].pdf.html).not.toContain('orrected');
+
+    await put(env, { ...wrong, amount: '100', duration: '90' });
+    const fixed = await (await send(env, 'for-my-jini', { invoice: true })).json();
+    expect(fixed.invoice).toBe('TG-GIFTCARD-001');
+    expect(posted[2].subject).toBe('Your corrected Tango Garden invoice TG-GIFTCARD-001');
+    expect(posted[2].pdf.name).toBe('Tango-Garden-Invoice-TG-GIFTCARD-001-corrected.pdf');
+    for (const html of [posted[2].html, posted[2].pdf.html]) {
+      expect(html).toContain('This corrected invoice replaces invoice TG-GIFTCARD-001 of ');
+      expect(html).toContain('Private Class (90 minutes), couple');
+      expect(html).toContain('€100.00');
+      expect(html).not.toContain('€80.00');
+    }
+    expect(posted[2].html).toContain('The class is 90 minutes with');
+    expect(kept('invoice:TG-GIFTCARD-001')).toMatchObject({ amount: 80 });
+    expect(kept('invoice:TG-GIFTCARD-001:corrected-1')).toMatchObject({ amount: 100 });
+
+    // Resending the corrected one doesn't correct it again; a further change does.
+    await send(env, 'for-my-jini', { invoice: true });
+    expect(env.CARDS.store.has('invoice:TG-GIFTCARD-001:corrected-2')).toBe(false);
+    await put(env, { ...wrong, amount: '110', duration: '90' });
+    await send(env, 'for-my-jini', { invoice: true });
+    expect(kept('invoice:TG-GIFTCARD-001:corrected-2').amount).toBe(110);
+    expect(await env.CARDS.get('invoice-seq:giftcard')).toBe('1');
+    vi.unstubAllGlobals();
+  });
+
+  it('sells a special class at its own price and length', async () => {
+    const posted = [];
+    const env = mailEnv(async (url, init) => {
+      posted.push(JSON.parse(init.body).messages[0]);
+      return new Response(JSON.stringify({ ok: true }));
+    });
+    const special = { ...order, product: 'special-class' };
+    expect((await (await put(env, special)).json()).error).toMatch(/custom amount/);
+    const { card } = await (await put(env, { ...special, amount: '120', duration: '120', lang: 'de' })).json();
+    expect(card).toMatchObject({ detailsUrl: '/de/pages/classes', detailsLabel: 'Unsere Kurse ansehen' });
+    await send(env, 'for-my-jini', { invoice: true });
+    for (const html of [posted[0].html, posted[0].pdf.html]) {
+      expect(html).toContain('Special Class (2 hours)');
+      expect(html).toContain('€120.00');
+    }
+    expect(posted[0].html).not.toContain('up to 3 years');
+    vi.unstubAllGlobals();
+  });
+
+  it('takes a duration only for classes whose length can vary, and then needs its price', () => {
+    const at = (o) => validateCard({ ...order, ...o });
+    expect(at({ duration: '90' }).card.duration).toBe(''); // a pass has no length of its own
+    expect(at({ product: 'private-class', duration: '60' }).card.duration).toBe('60');
+    expect(at({ product: 'private-class', duration: '90' }).error).toMatch(/custom amount/);
+    for (const duration of ['5', '601', 'abc', '1.5']) expect(at({ product: 'private-class', amount: '90', duration })).toHaveProperty('error');
+    expect(at({ product: 'special-class', amount: '90' }).card.duration).toBe('');
   });
 
   it('sells a private class: its own price, page and next steps', async () => {

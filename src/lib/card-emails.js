@@ -30,7 +30,9 @@ const SITE = 'https://tangogarden.de';
  * Plus a private class, for one person or a couple: not a gift card on the
  * site, only sold through a personal card; prices from the private classes page.
  * `url`: where the card's "See your gift" button goes, when not the gift's part of You've Got Tango.
- * @type {Record<string, { gift: string, name: string, label: string, price: number, url?: string }>}
+ * `minutes`: the usual length of a class whose length can be set per card; 0 = no usual length.
+ * A special class has no usual price either (`price: null`): the card says both.
+ * @type {Record<string, { gift: string, name: string, label: string, price: number | null, url?: string, minutes?: number }>}
  */
 export const PRODUCTS = Object.fromEntries([
   ...giftCards.flatMap((g) => {
@@ -49,9 +51,38 @@ function privateClasses() {
   const price = (label) => Number(rows.find((r) => r.label === label).general.price.replace(/[^\d.]/g, ''));
   const url = '/pages/private-classes';
   return [
-    ['private-class', { gift: 'private-class', name: 'Private Class (60 minutes), one person', label: 'Private class, one person', price: price('One person'), url }],
-    ['private-class-couple', { gift: 'private-class', name: 'Private Class (60 minutes), couple', label: 'Private class, couple', price: price('Couple'), url }],
+    ['private-class', { gift: 'private-class', name: 'Private Class (60 minutes), one person', label: 'Private class, one person', price: price('One person'), url, minutes: 60 }],
+    ['private-class-couple', { gift: 'private-class', name: 'Private Class (60 minutes), couple', label: 'Private class, couple', price: price('Couple'), url, minutes: 60 }],
+    ['special-class', { gift: 'special-class', name: 'Special Class', label: 'Special class', price: null, url: '/pages/classes', minutes: 0 }],
   ];
+}
+
+/** "90 minutes", "2 hours", "2.5 hours". */
+export const durationText = (minutes) =>
+  minutes >= 120 && minutes % 30 === 0 ? `${minutes / 60} hours` : `${minutes} minutes`;
+
+/** A gift's name on the invoice and in the list, with its own length if the card sets one. */
+export function giftName(product, duration) {
+  const p = PRODUCTS[product];
+  if (!p) return product;
+  if (p.minutes === undefined || !duration) return p.name;
+  const text = durationText(Number(duration));
+  return p.minutes ? p.name.replace(durationText(p.minutes), text) : `${p.name} (${text})`;
+}
+
+/** What a card's invoice says. If an issued invoice says something else, it needs a correction. */
+export function invoiceFacts(card) {
+  return {
+    buyer: card.senderName,
+    recipient: card.recipientName,
+    product: card.product,
+    productName: giftName(card.product, card.duration),
+    amount: card.amount ? Number(card.amount) : PRODUCTS[card.product]?.price,
+  };
+}
+export function invoiceDiffers(invoice, card) {
+  const facts = invoiceFacts(card);
+  return ['buyer', 'recipient', 'productName', 'amount'].some((k) => invoice[k] !== facts[k]);
 }
 
 function esc(value) {
@@ -172,10 +203,11 @@ const paymentNote = (invoice) =>
 
 /**
  * The invoice email to the buyer. The PDF (invoiceDocument) is attached by the mailer.
- * @param {{ number: string, date: string, buyer: string, recipient?: string, productName: string, amount: number, paid: boolean }} invoice
+ * `corrects`: the date of the version this corrected invoice replaces (same number).
+ * @param {{ number: string, date: string, buyer: string, recipient?: string, productName: string, amount: number, paid: boolean, duration?: string, corrects?: string }} invoice
  */
 export function invoiceEmail(invoice) {
-  const subject = `Your Tango Garden invoice ${invoice.number}`;
+  const subject = `Your ${invoice.corrects ? 'corrected ' : ''}Tango Garden invoice ${invoice.number}`;
   const html = shell({
     title: subject,
     heading: 'Thank you for giving tango',
@@ -185,8 +217,9 @@ export function invoiceEmail(invoice) {
                   invoice.recipient ? `We can't wait to welcome ${esc(invoice.recipient)} in the garden.` : "We can't wait to welcome them in the garden."
                 }</p>
             </div>
-            <div class="event-details">
-                <div class="section-title">Invoice</div>
+${invoice.corrects ? `            <div class="info-section"><p>${esc(correctionNote(invoice))} Sorry for the mix-up!</p></div>
+` : ''}            <div class="event-details">
+                <div class="section-title">${invoice.corrects ? 'Corrected invoice' : 'Invoice'}</div>
                 <div class="event-info-grid">
 ${row('&#x1F9FE; Number', esc(invoice.number))}
 ${row('&#x1F4C5; Date', esc(longDate(invoice.date)))}
@@ -205,6 +238,9 @@ ${giftSteps(invoice).map((s) => `                    <li>${s}</li>`).join('\n')}
   return { subject, html };
 }
 
+const correctionNote = (invoice) =>
+  `This corrected invoice replaces invoice ${invoice.number} of ${longDate(invoice.corrects)}.`;
+
 /** The friendly "what happens next" lines for the buyer (HTML, already escaped). */
 function giftSteps(invoice) {
   const who = invoice.recipient ? esc(invoice.recipient) : 'they';
@@ -217,7 +253,11 @@ function giftSteps(invoice) {
   }
   if (PRODUCTS[invoice.product]?.gift === 'private-class') {
     steps.push(
-      `The class is 60 minutes with Vangelis or Kristina, at a time and place that suit ${who === 'they' ? 'them' : who}: just message us on WhatsApp to book it.`
+      `The class is ${durationText(Number(invoice.duration) || 60)} with Vangelis or Kristina, at a time and place that suit ${who === 'they' ? 'them' : who}: just message us on WhatsApp to book it.`
+    );
+  } else if (PRODUCTS[invoice.product]?.gift === 'special-class') {
+    steps.push(
+      `${invoice.duration ? `The class is ${durationText(Number(invoice.duration))}. ` : ''}To arrange the details, just message us on WhatsApp.`
     );
   } else if (gift) {
     steps.push(
@@ -229,7 +269,8 @@ function giftSteps(invoice) {
     );
   }
   const has = who === 'they' ? 'they have' : `${who} has`;
-  steps.push(
+  // A special class is agreed one by one, so it promises no booking period.
+  if (PRODUCTS[invoice.product]?.gift !== 'special-class') steps.push(
     PRODUCTS[invoice.product]?.gift === 'private-class'
       ? `There's no rush: ${has} up to ${YEARS_TO_START} years to book the class. Every level is welcome, from complete beginners on.`
       : `There's no rush: ${has} up to ${YEARS_TO_START} years to come for the first time. No partner and no experience needed.`
@@ -264,7 +305,7 @@ export function invoiceDocument(invoice) {
 <body>
 <table class="top"><tr>
   <td>
-    <h1>Invoice</h1>
+    <h1>${invoice.corrects ? 'Corrected invoice' : 'Invoice'}</h1>
     <table class="meta">
       <tr><td class="muted">Invoice no.</td><td><strong>${esc(invoice.number)}</strong></td></tr>
       <tr><td class="muted">Date</td><td>${esc(longDate(invoice.date))}</td></tr>
@@ -278,6 +319,8 @@ export function invoiceDocument(invoice) {
 </tr></table>
 
 ${invoice.buyer ? `<p><span class="muted">Billed to</span><br><strong>${esc(invoice.buyer)}</strong></p>` : ''}
+
+${invoice.corrects ? `<p>${esc(correctionNote(invoice))}</p>` : ''}
 
 <table class="items">
   <tr><th>Description</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th></tr>
